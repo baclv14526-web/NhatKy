@@ -22,8 +22,10 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK (tự chấp nhận license)
-        uses: android-actions/setup-android@v3
+      # Runner ubuntu-latest đã có sẵn Android SDK (ANDROID_HOME). Chỉ cần đảm bảo license đã được chấp nhận;
+      # bước này không bao giờ làm fail build.
+      - name: Chấp nhận license Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Setup Gradle 8.14 (with caching)
         uses: gradle/actions/setup-gradle@v4
