@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nội dung nằm gọn trong vùng an toàn 66x66dp ở giữa canvas 108dp -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- bóng đổ -->
+    <group android:translateY="2">
+        <path android:fillColor="#33000000" android:pathData="M39,26h30a5,5 0 0 1 5,5v46a5,5 0 0 1 -5,5h-30a5,5 0 0 1 -5,-5v-46a5,5 0 0 1 5,-5z" />
+    </group>
+    <!-- trang giấy -->
+    <path android:fillColor="#FFF8E7" android:pathData="M39,26h30a5,5 0 0 1 5,5v46a5,5 0 0 1 -5,5h-30a5,5 0 0 1 -5,-5v-46a5,5 0 0 1 5,-5z" />
+    <!-- gáy lò xo -->
+    <path android:fillColor="#FFC857" android:pathData="M32,38h6a2,2 0 0 1 0,4h-6a2,2 0 0 1 0,-4z" />
+    <path android:fillColor="#FFC857" android:pathData="M32,52h6a2,2 0 0 1 0,4h-6a2,2 0 0 1 0,-4z" />
+    <path android:fillColor="#FFC857" android:pathData="M32,66h6a2,2 0 0 1 0,4h-6a2,2 0 0 1 0,-4z" />
+    <!-- dòng chữ -->
+    <path android:fillColor="#9FA8DA" android:pathData="M47.2,46h19.6a1.2,1.2 0 0 1 0,2.4h-19.6a1.2,1.2 0 0 1 0,-2.4z" />
+    <path android:fillColor="#9FA8DA" android:pathData="M47.2,54h19.6a1.2,1.2 0 0 1 0,2.4h-19.6a1.2,1.2 0 0 1 0,-2.4z" />
+    <path android:fillColor="#9FA8DA" android:pathData="M47.2,62h9.6a1.2,1.2 0 0 1 0,2.4h-9.6a1.2,1.2 0 0 1 0,-2.4z" />
+    <!-- dải đánh dấu trang -->
+    <path android:fillColor="#FF6B6B" android:pathData="M60,26H68V42L64,38L60,42Z" />
+    <!-- bút chì -->
+    <path android:fillColor="#FFC857" android:strokeColor="#283593" android:strokeWidth="0.8" android:strokeLineJoin="round" android:pathData="M62.02,72.02L65.98,75.98L77.15,64.81L73.19,60.85Z" />
+    <path android:fillColor="#FF6B6B" android:strokeColor="#283593" android:strokeWidth="0.8" android:strokeLineJoin="round" android:pathData="M73.19,60.85L77.15,64.81L79.98,61.98L76.02,58.02Z" />
+    <path android:fillColor="#F5CBA7" android:strokeColor="#283593" android:strokeWidth="0.8" android:strokeLineJoin="round" android:pathData="M58,80L62.02,72.02L65.98,75.98Z" />
+    <path android:fillColor="#283593" android:pathData="M58,80L59,78L60,79Z" />
+</vector>

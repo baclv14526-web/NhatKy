@@ -1,2 +1,17 @@
-# NhatKy
-Nhật ký cuộc sống của tôi
+# Nhật ký (Kotlin + Jetpack Compose)
+
+## Chạy app
+1. Android Studio Ladybug (2024.2) trở lên → File ▸ Open ▸ chọn thư mục `NhatKy`.
+2. Đợi Gradle sync (cần JDK 17 – Android Studio có sẵn).
+3. Cắm điện thoại / mở emulator (Android 9+, API 28) → Run.
+4. Icon app là Adaptive Icon vector (có cả bản đơn sắc cho Android 13+), nằm ở `res/drawable/ic_launcher_*.xml`.
+
+## Tính năng
+- Viết nhanh: ô nhập dưới cùng → gõ chữ hoặc bấm mic (tiếng Việt) → bấm gửi. Giờ lưu = giờ hiện tại.
+- Nút bảng màu (trái ô nhập) mở màn soạn đầy đủ: chọn màu nền hoặc ảnh bất kỳ trong máy làm nền.
+- Timeline gom theo ngày, bấm một bài để sửa / xoá.
+- Menu ⋮ ▸ Xuất / Nhập .zip. Hộp thoại chọn file của Android cho phép chọn "Bộ nhớ trong" hoặc
+  "Drive" – không cần API key hay đăng nhập riêng trong app.
+
+## Định dạng backup
+`diary.json` + `images/*.jpg`. Nhập là gộp: bài trùng id bị ghi đè, bài mới được thêm.
