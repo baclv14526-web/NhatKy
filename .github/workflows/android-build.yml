@@ -1,0 +1,127 @@
+name: Build & Release Signed APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (có sẵn keytool)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK (tự chấp nhận license)
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle 8.14 (with caching)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+          cache-read-only: false
+
+      # Có 2 chế độ ký APK:
+      #  1) Nếu đã khai báo secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, ...) -> dùng keystore cố định.
+      #     => Các bản build sau cài ĐÈ được lên bản cũ, KHÔNG mất dữ liệu nhật ký.
+      #  2) Nếu chưa có secrets -> tự tạo keystore ngẫu nhiên cho mỗi lần build (phải gỡ bản cũ mới cài được).
+      - name: Chuẩn bị keystore để ký APK
+        env:
+          SECRET_KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_KS_PW: ${{ secrets.KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_KEY_PW: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -e
+          KS_FILE="${{ github.workspace }}/release.keystore.jks"
+
+          if [ -n "$SECRET_KS_B64" ] && [ -n "$SECRET_KS_PW" ]; then
+            echo "Dùng keystore cố định từ GitHub Secrets"
+            echo "::add-mask::$SECRET_KS_PW"
+            echo "$SECRET_KS_B64" | base64 -d > "$KS_FILE"
+            KS_PW="$SECRET_KS_PW"
+            K_ALIAS="${SECRET_KEY_ALIAS:-nhatky}"
+            K_PW="${SECRET_KEY_PW:-$SECRET_KS_PW}"
+            echo "::add-mask::$K_PW"
+          else
+            echo "Không có secrets -> tự tạo keystore mới cho lần build này"
+            KS_PW=$(openssl rand -base64 32 | tr -dc 'A-Za-z0-9' | head -c 24)
+            K_PW="$KS_PW"
+            K_ALIAS="nhatky"
+            echo "::add-mask::$KS_PW"
+            keytool -genkeypair \
+              -keystore "$KS_FILE" \
+              -alias "$K_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KS_PW" -keypass "$K_PW" \
+              -dname "CN=NhatKy, OU=Personal, O=NhatKy, L=HaNoi, S=HaNoi, C=VN"
+          fi
+
+          {
+            echo "KEYSTORE_PATH=$KS_FILE"
+            echo "KEYSTORE_PASSWORD=$KS_PW"
+            echo "KEY_ALIAS=$K_ALIAS"
+            echo "KEY_PASSWORD=$K_PW"
+          } >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        env:
+          BUILD_VERSION_CODE: ${{ github.run_number }}
+          BUILD_VERSION_NAME: "1.0.${{ github.run_number }}"
+        run: gradle :app:assembleRelease --no-daemon --build-cache --stacktrace
+
+      - name: Xóa keystore khỏi runner
+        if: always()
+        run: rm -f release.keystore.jks
+
+      - name: Kiểm tra chữ ký APK
+        run: |
+          set -e
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
+
+      - name: Đổi tên APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/NhatKy-v1.0.${{ github.run_number }}.apk
+
+      - name: Upload build artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: NhatKy-apk-run${{ github.run_number }}
+          path: out/*.apk
+
+      # Dời tag "latest" sang commit hiện tại để release luôn trỏ đúng bản mới nhất
+      - name: Cập nhật tag latest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f latest
+          git push -f origin latest
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "Nhật ký - build #${{ github.run_number }}"
+          body: |
+            APK đã ký, build từ commit: ${{ github.sha }}
+
+            **Cách cài:** mở link .apk bên dưới bằng trình duyệt trên điện thoại,
+            tải về rồi mở file để cài (lần đầu cần bật "Cho phép cài đặt
+            từ nguồn không xác định").
+
+            ⚠️ Nếu chưa cấu hình keystore cố định trong GitHub Secrets thì mỗi bản build
+            có chữ ký mới: phải **xuất .zip nhật ký trong app trước**, gỡ bản cũ rồi mới cài bản này.
+          files: out/*.apk
+          make_latest: true
