@@ -53,6 +53,13 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     val totalCount: StateFlow<Int> = dao.observeCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
+    /** Các bài trong thùng rác (mới xoá nằm trên). */
+    val trash: StateFlow<List<DiaryEntry>> = dao.observeTrash()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val trashCount: StateFlow<Int> = dao.observeTrashCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     /** Tải thêm 1 trang. Chỉ tăng khi trang trước đã tải xong và DB vẫn còn bài. */
     fun loadMore() {
         val loaded = entries.value.size
@@ -64,6 +71,8 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     var editor by mutableStateOf<EditorState?>(null)
         private set
     var busy by mutableStateOf(false)
+        private set
+    var showTrash by mutableStateOf(false)
         private set
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -169,13 +178,54 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Xoá bài đang sửa = chuyển vào thùng rác (giữ nguyên ảnh nền để còn khôi phục được). */
     fun deleteEditing() {
         val s = editor ?: return
-        sessionImages.forEach { ImageStore.delete(ctx, it) }
+        sessionImages.forEach { ImageStore.delete(ctx, it) } // chỉ ảnh mới chọn trong phiên này
         sessionImages.clear()
-        ImageStore.delete(ctx, s.originalImage)
         editor = null
-        if (s.id != null) viewModelScope.launch(Dispatchers.IO) { dao.deleteById(s.id) }
+        if (s.id != null) {
+            viewModelScope.launch(Dispatchers.IO) { dao.moveToTrash(s.id, System.currentTimeMillis()) }
+            Toast.makeText(ctx, "Đã chuyển vào thùng rác (giữ $TRASH_RETENTION_DAYS ngày)", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // ---------- Thùng rác ----------
+    fun openTrash() {
+        showTrash = true
+        purgeExpired()
+    }
+
+    fun closeTrash() { showTrash = false }
+
+    fun restore(e: DiaryEntry) {
+        viewModelScope.launch(Dispatchers.IO) { dao.restore(e.id) }
+        toast("Đã khôi phục bài viết")
+    }
+
+    fun deleteForever(e: DiaryEntry) {
+        viewModelScope.launch(Dispatchers.IO) {
+            ImageStore.delete(ctx, e.bgImage)
+            dao.deleteById(e.id)
+        }
+        toast("Đã xoá vĩnh viễn")
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch(Dispatchers.IO) { removeForever(dao.getTrashed()) }
+        toast("Đã dọn sạch thùng rác")
+    }
+
+    /** Xoá vĩnh viễn các bài nằm trong thùng rác quá 30 ngày. */
+    fun purgeExpired() {
+        viewModelScope.launch(Dispatchers.IO) {
+            removeForever(dao.getExpired(System.currentTimeMillis() - TRASH_RETENTION_MS))
+        }
+    }
+
+    private suspend fun removeForever(list: List<DiaryEntry>) {
+        list.forEach { ImageStore.delete(ctx, it.bgImage) }
+        list.map { it.id }.chunked(500).forEach { dao.deleteByIds(it) }
     }
 
     /** Viết nhanh: lưu ngay với thời gian hiện tại. */
@@ -213,7 +263,13 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    init {
+        purgeExpired() // dọn thùng rác mỗi lần mở app
+    }
+
     companion object {
         const val PAGE_SIZE = 10
+        const val TRASH_RETENTION_DAYS = 30
+        const val TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24L * 60 * 60 * 1000
     }
 }

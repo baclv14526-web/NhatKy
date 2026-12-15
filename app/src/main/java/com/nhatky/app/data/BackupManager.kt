@@ -40,6 +40,7 @@ object BackupManager {
                     .put("updatedAt", e.updatedAt)
                     .put("bgColor", e.bgColor)
                     .put("bgImage", e.bgImage ?: "")
+                    .put("deletedAt", e.deletedAt ?: 0L)
             )
         }
         val root = JSONObject()
@@ -103,7 +104,8 @@ object BackupManager {
                 createdAt = created,
                 updatedAt = o.optLong("updatedAt", created),
                 bgColor = o.optInt("bgColor", DiaryColors.default),
-                bgImage = img
+                bgImage = img,
+                deletedAt = o.optLong("deletedAt", 0L).takeIf { it > 0 }
             )
         }
         dao.upsertAll(list)

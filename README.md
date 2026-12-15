@@ -10,6 +10,7 @@
 - Viết nhanh: ô nhập dưới cùng → gõ chữ hoặc bấm mic (tiếng Việt) → bấm gửi. Giờ lưu = giờ hiện tại.
 - Nút bảng màu (trái ô nhập) mở màn soạn đầy đủ: chọn màu nền hoặc ảnh bất kỳ trong máy làm nền.
 - Timeline gom theo ngày, bấm một bài để sửa / xoá.
+- Xoá bài = chuyển vào Thùng rác (menu ⋮ ▸ Thùng rác): khôi phục được, tự xoá vĩnh viễn sau 30 ngày.
 - Menu ⋮ ▸ Xuất / Nhập .zip. Hộp thoại chọn file của Android cho phép chọn "Bộ nhớ trong" hoặc
   "Drive" – không cần API key hay đăng nhập riêng trong app.
 

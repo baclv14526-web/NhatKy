@@ -190,10 +190,10 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Xoá bài viết?") },
-            text = { Text("Bài viết này sẽ bị xoá vĩnh viễn.") },
+            title = { Text("Chuyển vào thùng rác?") },
+            text = { Text("Bạn có thể khôi phục bài viết trong thùng rác trong vòng 30 ngày.") },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = false; vm.deleteEditing() }) { Text("Xoá") }
+                TextButton(onClick = { confirmDelete = false; vm.deleteEditing() }) { Text("Chuyển") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Huỷ") } }
         )

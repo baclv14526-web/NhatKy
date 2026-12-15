@@ -58,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -75,6 +76,7 @@ import java.util.Locale
 fun TimelineScreen(vm: DiaryViewModel) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     val total by vm.totalCount.collectAsStateWithLifecycle()
+    val trashCount by vm.trashCount.collectAsStateWithLifecycle()
     val hasMore = entries.size < total
     val listState = rememberLazyListState()
 
@@ -113,6 +115,10 @@ fun TimelineScreen(vm: DiaryViewModel) {
                     if (vm.busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).height(24.dp).width(24.dp), strokeWidth = 2.dp)
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(if (trashCount > 0) "Thùng rác ($trashCount)" else "Thùng rác") },
+                            onClick = { menu = false; vm.openTrash() }
+                        )
                         DropdownMenuItem(
                             text = { Text("Xuất file .zip (máy / Google Drive)") },
                             onClick = { menu = false; exportLauncher.launch(BackupManager.defaultFileName()) }
@@ -195,12 +201,17 @@ private fun TimelineRow(entry: DiaryEntry, time: String, onClick: () -> Unit) {
             drawLine(lineColor, Offset(cx, 0f), Offset(cx, size.height), strokeWidth = 2.dp.toPx())
             drawCircle(dotColor, radius = 6.dp.toPx(), center = Offset(cx, 10.dp.toPx()))
         }
-        EntryCard(entry, Modifier.weight(1f).padding(bottom = 14.dp), onClick)
+        EntryCard(entry, Modifier.weight(1f).padding(bottom = 14.dp), onClick = onClick)
     }
 }
 
 @Composable
-fun EntryCard(entry: DiaryEntry, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun EntryCard(
+    entry: DiaryEntry,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    onClick: (() -> Unit)? = null
+) {
     val ctx = LocalContext.current
     val image = entry.bgImage
     val bg = Color(entry.bgColor)
@@ -224,6 +235,8 @@ fun EntryCard(entry: DiaryEntry, modifier: Modifier = Modifier, onClick: (() -> 
             entry.content,
             color = fg,
             style = MaterialTheme.typography.bodyLarge,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(16.dp).heightIn(min = 40.dp)
         )
     }

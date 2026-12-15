@@ -13,5 +13,7 @@ data class DiaryEntry(
     /** Màu nền ARGB. */
     val bgColor: Int,
     /** Tên file ảnh nền nằm trong filesDir/backgrounds (null nếu dùng màu). */
-    val bgImage: String? = null
+    val bgImage: String? = null,
+    /** Thời điểm chuyển vào thùng rác (null = bài bình thường). */
+    val deletedAt: Long? = null
 )
