@@ -29,9 +29,11 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +63,7 @@ import coil.compose.AsyncImage
 import com.nhatky.app.DiaryViewModel
 import com.nhatky.app.EditorState
 import com.nhatky.app.data.DiaryColors
+import com.nhatky.app.data.Hashtags
 import com.nhatky.app.data.ImageStore
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -83,6 +86,8 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
     val image = s.bgImage
     val bg = Color(s.bgColor)
     val fg = if (image != null) Color.White else DiaryColors.textOn(bg)
+    val tagColor = DiaryColors.hashtagOn(fg)
+    val usedTags = remember(s.text) { Hashtags.extract(s.text) }
 
     Scaffold(
         topBar = {
@@ -94,6 +99,14 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
                     }
                 },
                 actions = {
+                    IconButton(onClick = vm::togglePinEditing) {
+                        Icon(
+                            Icons.Default.PushPin,
+                            if (s.pinned) "Bỏ ghim" else "Ghim lên đầu trang",
+                            tint = if (s.pinned) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (s.id != null) {
                         IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Xoá") }
                     }
@@ -113,7 +126,9 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                fmt.format(Date(s.createdAt)).replaceFirstChar { it.uppercase() },
+                fmt.format(Date(s.createdAt)).replaceFirstChar { it.uppercase() } +
+                    " · " + wordCount(s.text) + " chữ" +
+                    (if (s.editCount > 0) " · đã sửa ${s.editCount} lần" else ""),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -137,6 +152,7 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
                     modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp),
                     placeholder = { Text("Hôm nay có gì đáng nhớ?", color = fg.copy(alpha = 0.6f)) },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = fg),
+                    visualTransformation = HashtagTransformation(tagColor),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent,
                         unfocusedContainerColor = Color.Transparent,
@@ -162,6 +178,25 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
                 }
                 if (image != null) TextButton(onClick = vm::removeImage) { Text("Bỏ ảnh") }
             }
+
+            Text("Tâm trạng", style = MaterialTheme.typography.titleSmall)
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Hashtags.moods.forEach { m ->
+                    FilterChip(
+                        selected = m.tag in usedTags,
+                        onClick = { vm.toggleTag(m.tag) },
+                        label = { Text(m.emoji + " " + m.label) }
+                    )
+                }
+            }
+            Text(
+                "Chạm để thêm #hashtag, hoặc tự gõ #hashtag bất kỳ vào nội dung.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Text("Màu nền", style = MaterialTheme.typography.titleSmall)
             Row(

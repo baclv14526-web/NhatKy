@@ -7,9 +7,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,9 +28,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -59,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -67,6 +73,7 @@ import com.nhatky.app.data.BackupManager
 import com.nhatky.app.data.DiaryColors
 import com.nhatky.app.data.DiaryEntry
 import com.nhatky.app.data.ImageStore
+import com.nhatky.app.data.SortMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -74,11 +81,18 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimelineScreen(vm: DiaryViewModel) {
-    val entries by vm.entries.collectAsStateWithLifecycle()
+    val page by vm.page.collectAsStateWithLifecycle()
+    val entries = page.items
     val total by vm.totalCount.collectAsStateWithLifecycle()
     val trashCount by vm.trashCount.collectAsStateWithLifecycle()
     val hasMore = entries.size < total
     val listState = rememberLazyListState()
+    val tagStats by vm.tagStats.collectAsStateWithLifecycle()
+    val q by vm.listQuery.collectAsStateWithLifecycle()
+    val filter = q.tag
+    val flat = q.sort == SortMode.RANDOM // ngẫu nhiên: không gom theo ngày để giữ đúng thứ tự xáo
+    // Mỗi khi trang dữ liệu mới (do đổi lọc/sắp xếp) hiện ra thì cuộn lên đầu
+    LaunchedEffect(page.version) { listState.scrollToItem(0) }
 
     // Cuộn tới gần cuối danh sách (còn <= 3 mục) thì tải thêm trang tiếp theo
     val nearEnd by remember {
@@ -93,6 +107,7 @@ fun TimelineScreen(vm: DiaryViewModel) {
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
     var menu by remember { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
     var quickText by rememberSaveable { mutableStateOf("") }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -105,7 +120,11 @@ fun TimelineScreen(vm: DiaryViewModel) {
 
     val dayFmt = remember { SimpleDateFormat("EEEE, dd/MM/yyyy", Locale("vi", "VN")) }
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    val grouped = remember(entries) { entries.groupBy { dayFmt.format(Date(it.createdAt)) } }
+    val flatFmt = remember { SimpleDateFormat("dd/MM/yy\nHH:mm", Locale.getDefault()) }
+    val pinnedList = remember(entries) { entries.filter { it.pinnedAt != null } }
+    val grouped = remember(entries) {
+        entries.filter { it.pinnedAt == null }.groupBy { dayFmt.format(Date(it.createdAt)) }
+    }
 
     Scaffold(
         topBar = {
@@ -113,6 +132,16 @@ fun TimelineScreen(vm: DiaryViewModel) {
                 title = { Text("Nhật ký") },
                 actions = {
                     if (vm.busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).height(24.dp).width(24.dp), strokeWidth = 2.dp)
+                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.Default.SwapVert, "Sắp xếp") }
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        SortMode.entries.forEach { m ->
+                            DropdownMenuItem(
+                                text = { Text(m.label) },
+                                leadingIcon = { if (q.sort == m) Icon(Icons.Default.Check, null) },
+                                onClick = { sortMenu = false; vm.setSort(m) }
+                            )
+                        }
+                    }
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
@@ -147,30 +176,39 @@ fun TimelineScreen(vm: DiaryViewModel) {
             )
         }
     ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+        if (tagStats.isNotEmpty() || filter != null) {
+            TagFilterBar(tagStats, filter, vm::setFilter)
+        }
         if (entries.isEmpty()) {
-            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    "Chưa có bài viết nào.\nGõ hoặc bấm mic bên dưới để viết nhanh.",
+                    if (filter != null) "Không có bài viết nào với #$filter" else "Chưa có bài viết nào.\nGõ hoặc bấm mic bên dưới để viết nhanh.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         } else {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.padding(padding).fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                grouped.forEach { (day, list) ->
-                    item(key = "h-$day") {
-                        Text(
-                            day.replaceFirstChar { it.uppercase() },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
-                        )
+                if (flat) {
+                    items(entries, key = { it.id }) { e ->
+                        TimelineRow(e, flatFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }, labelWidth = 64.dp) { vm.openEdit(e) }
                     }
-                    items(list, key = { it.id }) { e ->
-                        TimelineRow(e, timeFmt.format(Date(e.createdAt))) { vm.openEdit(e) }
+                } else {
+                    if (pinnedList.isNotEmpty()) {
+                        item(key = "h-pinned") { DayHeader("📌 Đã ghim") }
+                        items(pinnedList, key = { it.id }) { e ->
+                            TimelineRow(e, flatFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }, labelWidth = 64.dp) { vm.openEdit(e) }
+                        }
+                    }
+                    grouped.forEach { (day, list) ->
+                        item(key = "h-$day") { DayHeader(day.replaceFirstChar { it.uppercase() }) }
+                        items(list, key = { it.id }) { e ->
+                            TimelineRow(e, timeFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }) { vm.openEdit(e) }
+                        }
                     }
                 }
                 if (hasMore) {
@@ -182,11 +220,12 @@ fun TimelineScreen(vm: DiaryViewModel) {
                 }
             }
         }
+        }
     }
 }
 
 @Composable
-private fun TimelineRow(entry: DiaryEntry, time: String, onClick: () -> Unit) {
+private fun TimelineRow(entry: DiaryEntry, time: String, onPin: () -> Unit, labelWidth: Dp = 48.dp, onClick: () -> Unit) {
     val lineColor = MaterialTheme.colorScheme.outlineVariant
     val dotColor = MaterialTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -194,14 +233,14 @@ private fun TimelineRow(entry: DiaryEntry, time: String, onClick: () -> Unit) {
             time,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(48.dp).padding(top = 2.dp)
+            modifier = Modifier.width(labelWidth).padding(top = 2.dp)
         )
         Canvas(Modifier.width(24.dp).fillMaxHeight()) {
             val cx = size.width / 2
             drawLine(lineColor, Offset(cx, 0f), Offset(cx, size.height), strokeWidth = 2.dp.toPx())
             drawCircle(dotColor, radius = 6.dp.toPx(), center = Offset(cx, 10.dp.toPx()))
         }
-        EntryCard(entry, Modifier.weight(1f).padding(bottom = 14.dp), onClick = onClick)
+        EntryCard(entry, Modifier.weight(1f).padding(bottom = 14.dp), onTogglePin = onPin, onClick = onClick)
     }
 }
 
@@ -210,12 +249,14 @@ fun EntryCard(
     entry: DiaryEntry,
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
+    onTogglePin: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     val image = entry.bgImage
     val bg = Color(entry.bgColor)
     val fg = if (image != null) Color.White else DiaryColors.textOn(bg)
+    val tagColor = DiaryColors.hashtagOn(fg)
     Box(
         modifier
             .clip(RoundedCornerShape(16.dp))
@@ -231,14 +272,44 @@ fun EntryCard(
             )
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.38f)))
         }
-        Text(
-            entry.content,
-            color = fg,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(16.dp).heightIn(min = 40.dp)
-        )
+        val footer = remember(entry.content, entry.editCount) {
+            "${wordCount(entry.content)} chữ" +
+                if (entry.editCount > 0) " · đã sửa ${entry.editCount} lần" else ""
+        }
+        Column(
+            Modifier.padding(
+                start = 16.dp, top = 16.dp,
+                end = if (onTogglePin != null) 44.dp else 16.dp, bottom = 12.dp
+            )
+        ) {
+            Text(
+                remember(entry.content, tagColor) { buildHashtagString(entry.content, tagColor) },
+                color = fg,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.heightIn(min = 24.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                footer,
+                style = MaterialTheme.typography.labelSmall,
+                color = fg.copy(alpha = 0.7f)
+            )
+        }
+        if (onTogglePin != null) {
+            val pinned = entry.pinnedAt != null
+            IconButton(
+                onClick = onTogglePin,
+                modifier = Modifier.align(Alignment.TopEnd).size(40.dp)
+            ) {
+                Icon(
+                    Icons.Default.PushPin,
+                    contentDescription = if (pinned) "Bỏ ghim" else "Ghim",
+                    tint = if (pinned) fg else fg.copy(alpha = 0.4f)
+                )
+            }
+        }
     }
 }
 
@@ -271,4 +342,14 @@ private fun QuickBar(
             }
         }
     }
+}
+
+@Composable
+private fun DayHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+    )
 }

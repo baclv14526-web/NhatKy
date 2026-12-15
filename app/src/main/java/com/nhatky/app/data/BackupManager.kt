@@ -41,6 +41,8 @@ object BackupManager {
                     .put("bgColor", e.bgColor)
                     .put("bgImage", e.bgImage ?: "")
                     .put("deletedAt", e.deletedAt ?: 0L)
+                    .put("editCount", e.editCount)
+                    .put("pinnedAt", e.pinnedAt ?: 0L)
             )
         }
         val root = JSONObject()
@@ -105,7 +107,10 @@ object BackupManager {
                 updatedAt = o.optLong("updatedAt", created),
                 bgColor = o.optInt("bgColor", DiaryColors.default),
                 bgImage = img,
-                deletedAt = o.optLong("deletedAt", 0L).takeIf { it > 0 }
+                deletedAt = o.optLong("deletedAt", 0L).takeIf { it > 0 },
+                tags = Hashtags.encode(Hashtags.extract(o.getString("content"))),
+                editCount = o.optInt("editCount", 0),
+                pinnedAt = o.optLong("pinnedAt", 0L).takeIf { it > 0 }
             )
         }
         dao.upsertAll(list)

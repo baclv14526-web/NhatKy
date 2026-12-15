@@ -18,6 +18,10 @@ object DiaryColors {
 
     val default: Int = palette[0]
 
+    /** Màu hashtag nổi bật trên nền sáng / tối (fg là màu chữ thường). */
+    fun hashtagOn(fg: Color): Color =
+        if (fg == Color.White) Color(0xFFFFD27A) else Color(0xFF3949AB)
+
     /** Màu chữ dễ đọc trên nền [bg]. */
     fun textOn(bg: Color): Color =
         if (bg.luminance() > 0.5f) Color(0xFF1F1F1F) else Color.White

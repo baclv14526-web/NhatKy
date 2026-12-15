@@ -12,6 +12,9 @@ import com.nhatky.app.data.AppDatabase
 import com.nhatky.app.data.BackupManager
 import com.nhatky.app.data.DiaryColors
 import com.nhatky.app.data.DiaryEntry
+import com.nhatky.app.data.Hashtags
+import com.nhatky.app.data.SortMode
+import com.nhatky.app.data.TagCount
 import com.nhatky.app.data.ImageStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -20,11 +23,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.random.Random
 
 data class EditorState(
     val id: String? = null,
@@ -32,8 +39,21 @@ data class EditorState(
     val createdAt: Long = System.currentTimeMillis(),
     val bgColor: Int = DiaryColors.default,
     val bgImage: String? = null,
-    val originalImage: String? = null
+    val originalImage: String? = null,
+    val editCount: Int = 0,
+    val pinned: Boolean = false
 )
+
+/** Bộ lọc + sắp xếp hiện tại. [version] tăng mỗi lần người dùng đổi lọc/sắp xếp. */
+data class ListQuery(
+    val tag: String? = null,
+    val sort: SortMode = SortMode.NEWEST,
+    val seed: Long = 1L,
+    val version: Int = 0
+)
+
+/** Một trang dữ liệu kèm version của truy vấn đã sinh ra nó (để UI biết lúc nào cuộn lên đầu). */
+data class PageState(val version: Int = 0, val items: List<DiaryEntry> = emptyList())
 
 class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx = app.applicationContext
@@ -44,14 +64,50 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     private val limit = MutableStateFlow(PAGE_SIZE)
 
     /** Chỉ các bài đã tải (10, 20, 30, ...). Vẫn tự cập nhật khi thêm / sửa / xoá. */
+    private val query = MutableStateFlow(ListQuery())
+    val listQuery: StateFlow<ListQuery> = query
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val entries: StateFlow<List<DiaryEntry>> = limit
-        .flatMapLatest { dao.observePage(it) }
+    val page: StateFlow<PageState> = combine(query, limit) { q, lim -> q to lim }
+        .flatMapLatest { (q, lim) ->
+            dao.observePage(q.tag, q.sort.code, q.seed, lim).map { PageState(q.version, it) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PageState())
+
+    /** Tổng số bài khớp bộ lọc hiện tại (để biết còn bài để tải hay không). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val totalCount: StateFlow<Int> = query
+        .map { it.tag }
+        .distinctUntilChanged()
+        .flatMapLatest { dao.observeCount(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /** Danh sách hashtag đang dùng kèm số bài (nhiều bài nhất lên đầu). */
+    val tagStats: StateFlow<List<TagCount>> = dao.observeTagColumns()
+        .map { rows ->
+            rows.flatMap { Hashtags.decode(it) }
+                .groupingBy { it }.eachCount()
+                .map { TagCount(it.key, it.value) }
+                .sortedWith(compareByDescending<TagCount> { it.count }.thenBy { it.tag })
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Tổng số bài trong DB (để biết còn bài để tải hay không). */
-    val totalCount: StateFlow<Int> = dao.observeCount()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    fun setFilter(tag: String?) {
+        limit.value = PAGE_SIZE
+        query.update { it.copy(tag = tag, version = it.version + 1) }
+    }
+
+    /** Chọn lại "Ngẫu nhiên" khi đang ở chế độ ngẫu nhiên sẽ xáo trộn lại. */
+    fun setSort(mode: SortMode) {
+        limit.value = PAGE_SIZE
+        query.update {
+            it.copy(
+                sort = mode,
+                seed = if (mode == SortMode.RANDOM) Random.nextLong(1_000_003L, 2_147_483_646L) else it.seed,
+                version = it.version + 1
+            )
+        }
+    }
 
     /** Các bài trong thùng rác (mới xoá nằm trên). */
     val trash: StateFlow<List<DiaryEntry>> = dao.observeTrash()
@@ -62,7 +118,7 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Tải thêm 1 trang. Chỉ tăng khi trang trước đã tải xong và DB vẫn còn bài. */
     fun loadMore() {
-        val loaded = entries.value.size
+        val loaded = page.value.items.size
         if (loaded >= limit.value && loaded < totalCount.value) {
             limit.update { it + PAGE_SIZE }
         }
@@ -93,8 +149,21 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         sessionImages.clear()
         editor = EditorState(
             id = e.id, text = e.content, createdAt = e.createdAt,
-            bgColor = e.bgColor, bgImage = e.bgImage, originalImage = e.bgImage
+            bgColor = e.bgColor, bgImage = e.bgImage, originalImage = e.bgImage,
+            editCount = e.editCount, pinned = e.pinnedAt != null
         )
+    }
+
+    fun togglePinEditing() {
+        val cur = editor ?: return
+        editor = cur.copy(pinned = !cur.pinned)
+    }
+
+    /** Chạm chip tâm trạng: thêm / bỏ #hashtag trong nội dung. */
+    fun toggleTag(tag: String) {
+        val cur = editor ?: return
+        val has = Hashtags.extract(cur.text).contains(tag)
+        editor = cur.copy(text = if (has) Hashtags.remove(cur.text, tag) else Hashtags.append(cur.text, tag))
     }
 
     fun onText(t: String) { editor = editor?.copy(text = t) }
@@ -150,11 +219,12 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     fun closeAndAutoSave() {
         val s = editor ?: return
         if (s.text.isBlank()) { closeEditor(); return }
-        val existing = s.id?.let { id -> entries.value.firstOrNull { it.id == id } }
+        val existing = s.id?.let { id -> page.value.items.firstOrNull { it.id == id } }
         val unchanged = existing != null &&
             existing.content == s.text.trim() &&
             existing.bgColor == s.bgColor &&
-            existing.bgImage == s.bgImage
+            existing.bgImage == s.bgImage &&
+            (existing.pinnedAt != null) == s.pinned
         if (unchanged) { closeEditor(); return }
         saveEditor()
         Toast.makeText(ctx, "Đã tự động lưu", Toast.LENGTH_SHORT).show()
@@ -170,11 +240,23 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         editor = null
         viewModelScope.launch(Dispatchers.IO) {
             val now = System.currentTimeMillis()
-            val base = DiaryEntry(
-                content = s.text.trim(), createdAt = s.createdAt, updatedAt = now,
-                bgColor = s.bgColor, bgImage = keep
+val old = s.id?.let { dao.getById(it) }
+            val content = s.text.trim()
+            val contentChanged = old == null || old.content != content ||
+                old.bgColor != s.bgColor || old.bgImage != keep
+            val pinChanged = old != null && (old.pinnedAt != null) != s.pinned
+            if (old != null && !contentChanged && !pinChanged) return@launch
+            val entry = DiaryEntry(
+                content = content,
+                createdAt = s.createdAt,
+                updatedAt = if (contentChanged || old == null) now else old.updatedAt,
+                bgColor = s.bgColor,
+                bgImage = keep,
+                tags = Hashtags.encode(Hashtags.extract(content)),
+                editCount = if (old != null && contentChanged) old.editCount + 1 else (old?.editCount ?: 0),
+                pinnedAt = if (s.pinned) (old?.pinnedAt ?: now) else null
             )
-            dao.upsert(if (s.id != null) base.copy(id = s.id) else base)
+            dao.upsert(if (old != null) entry.copy(id = old.id) else entry)
         }
     }
 
@@ -188,6 +270,15 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch(Dispatchers.IO) { dao.moveToTrash(s.id, System.currentTimeMillis()) }
             Toast.makeText(ctx, "Đã chuyển vào thùng rác (giữ $TRASH_RETENTION_DAYS ngày)", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** Ghim / bỏ ghim ngay từ timeline. Bài ghim nằm đầu danh sách. */
+    fun togglePin(e: DiaryEntry) {
+        val pin = e.pinnedAt == null
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.setPinnedAt(e.id, if (pin) System.currentTimeMillis() else null)
+        }
+        Toast.makeText(ctx, if (pin) "Đã ghim lên đầu trang" else "Đã bỏ ghim", Toast.LENGTH_SHORT).show()
     }
 
     // ---------- Thùng rác ----------
@@ -234,7 +325,12 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         if (t.isEmpty()) return
         val now = System.currentTimeMillis()
         viewModelScope.launch(Dispatchers.IO) {
-            dao.upsert(DiaryEntry(content = t, createdAt = now, updatedAt = now, bgColor = DiaryColors.default))
+            dao.upsert(
+                DiaryEntry(
+                    content = t, createdAt = now, updatedAt = now, bgColor = DiaryColors.default,
+                    tags = Hashtags.encode(Hashtags.extract(t))
+                )
+            )
         }
     }
 
