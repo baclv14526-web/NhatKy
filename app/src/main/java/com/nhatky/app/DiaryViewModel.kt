@@ -2,6 +2,7 @@ package com.nhatky.app
 
 import android.app.Application
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,11 +14,15 @@ import com.nhatky.app.data.DiaryColors
 import com.nhatky.app.data.DiaryEntry
 import com.nhatky.app.data.ImageStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -34,8 +39,27 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx = app.applicationContext
     private val dao = AppDatabase.get(ctx).dao()
 
-    val entries: StateFlow<List<DiaryEntry>> = dao.observeAll()
+    // ---------- Phân trang ----------
+    /** Số bài đang được phép đọc từ DB. Mỗi lần "load more" tăng thêm PAGE_SIZE. */
+    private val limit = MutableStateFlow(PAGE_SIZE)
+
+    /** Chỉ các bài đã tải (10, 20, 30, ...). Vẫn tự cập nhật khi thêm / sửa / xoá. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val entries: StateFlow<List<DiaryEntry>> = limit
+        .flatMapLatest { dao.observePage(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Tổng số bài trong DB (để biết còn bài để tải hay không). */
+    val totalCount: StateFlow<Int> = dao.observeCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /** Tải thêm 1 trang. Chỉ tăng khi trang trước đã tải xong và DB vẫn còn bài. */
+    fun loadMore() {
+        val loaded = entries.value.size
+        if (loaded >= limit.value && loaded < totalCount.value) {
+            limit.update { it + PAGE_SIZE }
+        }
+    }
 
     var editor by mutableStateOf<EditorState?>(null)
         private set
@@ -109,6 +133,24 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         editor = null
     }
 
+    /**
+     * Bấm Back / nút quay lại: tự động lưu nếu có thay đổi.
+     * - Nội dung trống: không lưu, giữ nguyên bài cũ (hoặc bỏ bài mới).
+     * - Bài cũ không đổi gì: chỉ đóng, không cập nhật thời gian sửa.
+     */
+    fun closeAndAutoSave() {
+        val s = editor ?: return
+        if (s.text.isBlank()) { closeEditor(); return }
+        val existing = s.id?.let { id -> entries.value.firstOrNull { it.id == id } }
+        val unchanged = existing != null &&
+            existing.content == s.text.trim() &&
+            existing.bgColor == s.bgColor &&
+            existing.bgImage == s.bgImage
+        if (unchanged) { closeEditor(); return }
+        saveEditor()
+        Toast.makeText(ctx, "Đã tự động lưu", Toast.LENGTH_SHORT).show()
+    }
+
     fun saveEditor() {
         val s = editor ?: return
         if (s.text.isBlank()) { toast("Hãy nhập nội dung trước khi lưu"); return }
@@ -169,5 +211,9 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
             r.onSuccess { toast("Đã nhập $it bài viết") }
                 .onFailure { toast("Nhập thất bại: ${it.message}") }
         }
+    }
+
+    companion object {
+        const val PAGE_SIZE = 10
     }
 }

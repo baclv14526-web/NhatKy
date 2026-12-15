@@ -89,7 +89,7 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
             TopAppBar(
                 title = { Text(if (s.id == null) "Viết nhật ký" else "Sửa nhật ký") },
                 navigationIcon = {
-                    IconButton(onClick = vm::closeEditor) {
+                    IconButton(onClick = vm::closeAndAutoSave) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại")
                     }
                 },

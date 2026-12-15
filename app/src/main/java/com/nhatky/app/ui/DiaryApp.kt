@@ -8,6 +8,6 @@ import com.nhatky.app.DiaryViewModel
 @Composable
 fun DiaryApp(vm: DiaryViewModel = viewModel()) {
     val editor = vm.editor
-    BackHandler(enabled = editor != null) { vm.closeEditor() }
+    BackHandler(enabled = editor != null) { vm.closeAndAutoSave() }
     if (editor != null) EditorScreen(vm, editor) else TimelineScreen(vm)
 }

@@ -14,6 +14,13 @@ interface DiaryDao {
     @Query("SELECT * FROM entries ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<DiaryEntry>>
 
+    /** Phân trang: chỉ đọc [limit] bài mới nhất; tăng limit để tải thêm. */
+    @Query("SELECT * FROM entries ORDER BY createdAt DESC LIMIT :limit")
+    fun observePage(limit: Int): Flow<List<DiaryEntry>>
+
+    @Query("SELECT COUNT(*) FROM entries")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT * FROM entries ORDER BY createdAt DESC")
     suspend fun getAll(): List<DiaryEntry>
 
