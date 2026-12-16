@@ -4,16 +4,35 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+
+/** Vi phạm giới hạn (ví dụ video quá dung lượng). */
+class MediaLimitException(message: String) : Exception(message)
 
 /**
  * Ảnh / video đính kèm bài viết. Tệp nằm trong filesDir/media; cột `media` của bài lưu
  * danh sách tên tệp cách nhau bằng dấu phẩy. Loại (ảnh hay video) suy ra từ đuôi tệp.
  */
 object Media {
+    // ---------- Giới hạn cho mỗi bài viết ----------
+    const val MAX_PHOTOS = 50
+    const val MAX_VIDEOS = 10
+    const val MAX_VIDEO_MB = 300
+    const val MAX_VIDEO_BYTES = MAX_VIDEO_MB * 1024L * 1024L
+
+    /** Còn thêm được 1 ảnh (hoặc 1 video) vào danh sách [current] không? */
+    fun canAdd(current: List<String>, video: Boolean): Boolean {
+        val videos = current.count { isVideo(it) }
+        return if (video) videos < MAX_VIDEOS else (current.size - videos) < MAX_PHOTOS
+    }
+
+    fun isVideoUri(context: Context, uri: Uri): Boolean =
+        context.contentResolver.getType(uri)?.startsWith("video/") == true
+
     private val VIDEO_EXT = setOf("mp4", "3gp", "webm", "mkv", "mov", "m4v")
 
     fun decode(column: String?): List<String> =
@@ -42,8 +61,36 @@ object Media {
         val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
             ?.takeIf { it.lowercase() in VIDEO_EXT } ?: "mp4"
         val name = "${UUID.randomUUID()}.$ext"
+        val tooBig = MediaLimitException("Video quá $MAX_VIDEO_MB MB")
+
+        // Kiểm tra nhanh theo dung lượng do hệ thống báo (nếu có) để khỏi sao chép vô ích
+        val declared = context.contentResolver
+            .query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                val i = c.getColumnIndex(OpenableColumns.SIZE)
+                if (c.moveToFirst() && i >= 0 && !c.isNull(i)) c.getLong(i) else null
+            }
+        if (declared != null && declared > MAX_VIDEO_BYTES) throw tooBig
+
+        val dest = file(context, name)
         val input = context.contentResolver.openInputStream(uri) ?: error("Không mở được video")
-        input.use { src -> FileOutputStream(file(context, name)).use { dst -> src.copyTo(dst) } }
+        try {
+            input.use { src ->
+                FileOutputStream(dest).use { dst ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = src.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_VIDEO_BYTES) throw tooBig // đếm thực tế khi chép
+                        dst.write(buf, 0, n)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            dest.delete() // không để lại tệp dở dang
+            throw e
+        }
         return name
     }
 

@@ -14,6 +14,7 @@ import com.nhatky.app.data.DiaryColors
 import com.nhatky.app.data.DiaryEntry
 import com.nhatky.app.data.Hashtags
 import com.nhatky.app.data.Media
+import com.nhatky.app.data.MediaLimitException
 import com.nhatky.app.data.SortMode
 import com.nhatky.app.data.TagCount
 import com.nhatky.app.data.ImageStore
@@ -179,24 +180,53 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Thêm ảnh/video (nhiều tệp) vào bài đang soạn. */
+    /**
+     * Thêm ảnh/video (nhiều tệp) vào bài đang soạn.
+     * Giới hạn mỗi bài: 50 ảnh, 10 video, mỗi video tối đa 300 MB; tệp vượt giới hạn bị bỏ qua
+     * và app báo một thông báo tổng hợp ở cuối.
+     */
     fun addMedia(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
             busy = true
+            var skippedPhotos = 0
+            var skippedVideos = 0
+            var tooBig = 0
+            var failed = 0
             for (uri in uris) {
+                val isVideo = Media.isVideoUri(ctx, uri)
+                val before = editor ?: break
+                if (!Media.canAdd(before.media, isVideo)) {
+                    if (isVideo) skippedVideos++ else skippedPhotos++
+                    continue
+                }
                 val r = withContext(Dispatchers.IO) { runCatching { Media.saveFromUri(ctx, uri) } }
-                r.onSuccess { name ->
-                    val cur = editor
-                    if (cur == null) {
-                        Media.delete(ctx, listOf(name))
-                    } else {
-                        sessionMedia += name
-                        editor = cur.copy(media = cur.media + name)
-                    }
-                }.onFailure { toast("Không thêm được tệp: ${it.message}") }
+                val name = r.getOrNull()
+                if (name == null) {
+                    if (r.exceptionOrNull() is MediaLimitException) tooBig++ else failed++
+                    continue
+                }
+                val cur = editor
+                if (cur == null) {
+                    Media.delete(ctx, listOf(name))
+                    break
+                }
+                if (!Media.canAdd(cur.media, isVideo)) { // phòng khi có nhiều lần thêm chạy song song
+                    Media.delete(ctx, listOf(name))
+                    if (isVideo) skippedVideos++ else skippedPhotos++
+                    continue
+                }
+                sessionMedia += name
+                editor = cur.copy(media = cur.media + name)
             }
             busy = false
+            val notes = buildList {
+                if (skippedPhotos > 0) add("Bỏ qua $skippedPhotos ảnh (tối đa ${Media.MAX_PHOTOS} ảnh/bài)")
+                if (skippedVideos > 0) add("Bỏ qua $skippedVideos video (tối đa ${Media.MAX_VIDEOS} video/bài)")
+                if (tooBig > 0) add("Bỏ qua $tooBig video quá ${Media.MAX_VIDEO_MB} MB")
+                if (failed > 0) add("Không thêm được $failed tệp")
+            }
+            if (notes.isNotEmpty()) toast(notes.joinToString("\n"))
         }
     }
 

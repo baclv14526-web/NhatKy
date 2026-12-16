@@ -187,6 +187,8 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
             }
 
             Text("Ảnh / Video đính kèm", style = MaterialTheme.typography.titleSmall)
+            val photoCount = s.media.count { !Media.isVideo(it) }
+            val videoCount = s.media.count { Media.isVideo(it) }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -194,7 +196,7 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
             ) {
                 OutlinedButton(onClick = {
                     pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                }) {
+                }, enabled = photoCount < Media.MAX_PHOTOS || videoCount < Media.MAX_VIDEOS) {
                     Icon(Icons.Default.AddPhotoAlternate, null)
                     Spacer(Modifier.width(6.dp))
                     Text("Thêm")
@@ -209,6 +211,12 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
                 }
             }
             if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(
+                "Ảnh $photoCount/${Media.MAX_PHOTOS} · Video $videoCount/${Media.MAX_VIDEOS} " +
+                    "(mỗi video tối đa ${Media.MAX_VIDEO_MB} MB)",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Text(
                 "Ảnh/video chỉ hiện khi xem chi tiết hoặc sửa bài, không hiện trên timeline.",
                 style = MaterialTheme.typography.bodySmall,
