@@ -13,6 +13,7 @@ import com.nhatky.app.data.BackupManager
 import com.nhatky.app.data.DiaryColors
 import com.nhatky.app.data.DiaryEntry
 import com.nhatky.app.data.Hashtags
+import com.nhatky.app.data.Media
 import com.nhatky.app.data.SortMode
 import com.nhatky.app.data.TagCount
 import com.nhatky.app.data.ImageStore
@@ -41,6 +42,9 @@ data class EditorState(
     val bgColor: Int = DiaryColors.default,
     val bgImage: String? = null,
     val originalImage: String? = null,
+    /** Ảnh/video đính kèm hiện tại và lúc mở bài (để biết tệp nào cần dọn). */
+    val media: List<String> = emptyList(),
+    val originalMedia: List<String> = emptyList(),
     val editCount: Int = 0,
     val pinned: Boolean = false
 )
@@ -152,21 +156,54 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     /** Ảnh mới chọn trong phiên soạn hiện tại (để dọn rác nếu huỷ / đổi ảnh). */
     private val sessionImages = mutableSetOf<String>()
 
+    /** Tệp ảnh/video mới thêm trong phiên soạn hiện tại. */
+    private val sessionMedia = mutableSetOf<String>()
+
     private fun toast(msg: String) { _messages.tryEmit(msg) }
 
     // ---------- Soạn bài ----------
     fun openNew(initialText: String = "") {
         sessionImages.clear()
+        sessionMedia.clear()
         editor = EditorState(text = initialText)
     }
 
     fun openEdit(e: DiaryEntry) {
         sessionImages.clear()
+        sessionMedia.clear()
         editor = EditorState(
             id = e.id, text = e.content, createdAt = e.createdAt,
             bgColor = e.bgColor, bgImage = e.bgImage, originalImage = e.bgImage,
-            editCount = e.editCount, pinned = e.pinnedAt != null
+            editCount = e.editCount, pinned = e.pinnedAt != null,
+            media = Media.decode(e.media), originalMedia = Media.decode(e.media)
         )
+    }
+
+    /** Thêm ảnh/video (nhiều tệp) vào bài đang soạn. */
+    fun addMedia(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            busy = true
+            for (uri in uris) {
+                val r = withContext(Dispatchers.IO) { runCatching { Media.saveFromUri(ctx, uri) } }
+                r.onSuccess { name ->
+                    val cur = editor
+                    if (cur == null) {
+                        Media.delete(ctx, listOf(name))
+                    } else {
+                        sessionMedia += name
+                        editor = cur.copy(media = cur.media + name)
+                    }
+                }.onFailure { toast("Không thêm được tệp: ${it.message}") }
+            }
+            busy = false
+        }
+    }
+
+    fun removeMedia(name: String) {
+        val cur = editor ?: return
+        if (sessionMedia.remove(name)) Media.delete(ctx, listOf(name)) // tệp cũ chỉ bị xoá khi lưu
+        editor = cur.copy(media = cur.media - name)
     }
 
     fun togglePinEditing() {
@@ -223,6 +260,8 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     fun closeEditor() {
         sessionImages.forEach { ImageStore.delete(ctx, it) }
         sessionImages.clear()
+        Media.delete(ctx, sessionMedia.toList())
+        sessionMedia.clear()
         editor = null
     }
 
@@ -239,7 +278,8 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
             existing.content == s.text.trim() &&
             existing.bgColor == s.bgColor &&
             existing.bgImage == s.bgImage &&
-            (existing.pinnedAt != null) == s.pinned
+            (existing.pinnedAt != null) == s.pinned &&
+            existing.media == Media.encode(s.media)
         if (unchanged) { closeEditor(); return }
         saveEditor()
         Toast.makeText(ctx, "Đã tự động lưu", Toast.LENGTH_SHORT).show()
@@ -251,6 +291,10 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         val keep = s.bgImage
         sessionImages.filter { it != keep }.forEach { ImageStore.delete(ctx, it) }
         sessionImages.clear()
+        val keepMedia = s.media.toSet()
+        Media.delete(ctx, sessionMedia.filter { it !in keepMedia })
+        Media.delete(ctx, s.originalMedia.filter { it !in keepMedia })
+        sessionMedia.clear()
         if (s.originalImage != null && s.originalImage != keep) ImageStore.delete(ctx, s.originalImage)
         editor = null
         viewModelScope.launch(Dispatchers.IO) {
@@ -258,7 +302,8 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
 val old = s.id?.let { dao.getById(it) }
             val content = s.text.trim()
             val contentChanged = old == null || old.content != content ||
-                old.bgColor != s.bgColor || old.bgImage != keep
+                old.bgColor != s.bgColor || old.bgImage != keep ||
+                old.media != Media.encode(s.media)
             val pinChanged = old != null && (old.pinnedAt != null) != s.pinned
             if (old != null && !contentChanged && !pinChanged) return@launch
             val entry = DiaryEntry(
@@ -269,7 +314,8 @@ val old = s.id?.let { dao.getById(it) }
                 bgImage = keep,
                 tags = Hashtags.encode(Hashtags.extract(content)),
                 editCount = if (old != null && contentChanged) old.editCount + 1 else (old?.editCount ?: 0),
-                pinnedAt = if (s.pinned) (old?.pinnedAt ?: now) else null
+                pinnedAt = if (s.pinned) (old?.pinnedAt ?: now) else null,
+                media = Media.encode(s.media)
             )
             dao.upsert(if (old != null) entry.copy(id = old.id) else entry)
         }
@@ -280,6 +326,8 @@ val old = s.id?.let { dao.getById(it) }
         val s = editor ?: return
         sessionImages.forEach { ImageStore.delete(ctx, it) } // chỉ ảnh mới chọn trong phiên này
         sessionImages.clear()
+        Media.delete(ctx, sessionMedia.toList())
+        sessionMedia.clear()
         editor = null
         viewingIdFlow.value = null // bài đã vào thùng rác: đóng luôn màn xem
         if (s.id != null) {
@@ -313,6 +361,7 @@ val old = s.id?.let { dao.getById(it) }
     fun deleteForever(e: DiaryEntry) {
         viewModelScope.launch(Dispatchers.IO) {
             ImageStore.delete(ctx, e.bgImage)
+            Media.delete(ctx, Media.decode(e.media))
             dao.deleteById(e.id)
         }
         toast("Đã xoá vĩnh viễn")
@@ -331,7 +380,10 @@ val old = s.id?.let { dao.getById(it) }
     }
 
     private suspend fun removeForever(list: List<DiaryEntry>) {
-        list.forEach { ImageStore.delete(ctx, it.bgImage) }
+        list.forEach {
+            ImageStore.delete(ctx, it.bgImage)
+            Media.delete(ctx, Media.decode(it.media))
+        }
         list.map { it.id }.chunked(500).forEach { dao.deleteByIds(it) }
     }
 

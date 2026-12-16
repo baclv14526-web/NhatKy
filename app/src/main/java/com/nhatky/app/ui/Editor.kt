@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
@@ -36,6 +37,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -64,6 +66,7 @@ import com.nhatky.app.DiaryViewModel
 import com.nhatky.app.EditorState
 import com.nhatky.app.data.DiaryColors
 import com.nhatky.app.data.Hashtags
+import com.nhatky.app.data.Media
 import com.nhatky.app.data.ImageStore
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -81,6 +84,10 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
     val pickImage = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri -> uri?.let(vm::pickImage) }
+    val pickMedia = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris -> vm.addMedia(uris) }
+    val mediaLoader = rememberMediaLoader()
 
     val fmt = remember { SimpleDateFormat("EEEE, dd/MM/yyyy HH:mm", Locale("vi", "VN")) }
     val image = s.bgImage
@@ -178,6 +185,35 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
                 }
                 if (image != null) TextButton(onClick = vm::removeImage) { Text("Bỏ ảnh") }
             }
+
+            Text("Ảnh / Video đính kèm", style = MaterialTheme.typography.titleSmall)
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(onClick = {
+                    pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                }) {
+                    Icon(Icons.Default.AddPhotoAlternate, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Thêm")
+                }
+                s.media.forEach { name ->
+                    MediaThumb(
+                        file = Media.file(ctx, name),
+                        isVideo = Media.isVideo(name),
+                        loader = mediaLoader,
+                        onRemove = { vm.removeMedia(name) }
+                    )
+                }
+            }
+            if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(
+                "Ảnh/video chỉ hiện khi xem chi tiết hoặc sửa bài, không hiện trên timeline.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Text("Tâm trạng", style = MaterialTheme.typography.titleSmall)
             Row(

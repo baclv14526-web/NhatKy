@@ -25,6 +25,7 @@ import java.util.zip.ZipOutputStream
 object BackupManager {
     private const val JSON_NAME = "diary.json"
     private const val IMG_DIR = "images/"
+    private const val MEDIA_DIR = "media/"
 
     fun defaultFileName(): String =
         "nhat-ky-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".zip"
@@ -43,6 +44,7 @@ object BackupManager {
                     .put("deletedAt", e.deletedAt ?: 0L)
                     .put("editCount", e.editCount)
                     .put("pinnedAt", e.pinnedAt ?: 0L)
+                    .put("media", e.media ?: "")
             )
         }
         val root = JSONObject()
@@ -61,6 +63,15 @@ object BackupManager {
                 val f = ImageStore.file(context, name)
                 if (f.exists()) {
                     zip.putNextEntry(ZipEntry(IMG_DIR + name))
+                    f.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+
+            entries.flatMap { Media.decode(it.media) }.distinct().forEach { name ->
+                val f = Media.file(context, name)
+                if (f.exists()) {
+                    zip.putNextEntry(ZipEntry(MEDIA_DIR + name))
                     f.inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()
                 }
@@ -84,6 +95,11 @@ object BackupManager {
                         val safe = File(name).name // chống zip-slip
                         if (safe.isNotBlank()) {
                             FileOutputStream(ImageStore.file(context, safe)).use { zin.copyTo(it) }
+                        }
+                    } else if (name.startsWith(MEDIA_DIR)) {
+                        val safe = File(name).name // chống zip-slip
+                        if (safe.isNotBlank()) {
+                            FileOutputStream(Media.file(context, safe)).use { zin.copyTo(it) }
                         }
                     }
                 }
@@ -110,7 +126,10 @@ object BackupManager {
                 deletedAt = o.optLong("deletedAt", 0L).takeIf { it > 0 },
                 tags = Hashtags.encode(Hashtags.extract(o.getString("content"))),
                 editCount = o.optInt("editCount", 0),
-                pinnedAt = o.optLong("pinnedAt", 0L).takeIf { it > 0 }
+                pinnedAt = o.optLong("pinnedAt", 0L).takeIf { it > 0 },
+                media = Media.encode(
+                    Media.decode(o.optString("media", "")).filter { Media.file(context, it).exists() }
+                )
             )
         }
         dao.upsertAll(list)

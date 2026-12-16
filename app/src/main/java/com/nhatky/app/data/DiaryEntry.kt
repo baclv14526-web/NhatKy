@@ -22,5 +22,7 @@ data class DiaryEntry(
     /** Số lần đã sửa nội dung / màu / ảnh nền sau khi tạo. */
     @ColumnInfo(defaultValue = "0") val editCount: Int = 0,
     /** Thời điểm ghim (null = không ghim). Bài ghim luôn nằm đầu danh sách. */
-    val pinnedAt: Long? = null
+    val pinnedAt: Long? = null,
+    /** Ảnh/video đính kèm: tên tệp cách nhau bằng dấu phẩy (xem [Media]). */
+    val media: String? = null
 )

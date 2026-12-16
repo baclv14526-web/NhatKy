@@ -1,6 +1,7 @@
 package com.nhatky.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -28,10 +29,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nhatky.app.DiaryViewModel
+import com.nhatky.app.data.Media
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,6 +47,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ViewScreen(vm: DiaryViewModel) {
+    val ctx = LocalContext.current
     val entry by vm.viewing.collectAsStateWithLifecycle()
     val fmt = remember { SimpleDateFormat("EEEE, dd/MM/yyyy HH:mm", Locale("vi", "VN")) }
     val updatedFmt = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("vi", "VN")) }
@@ -109,6 +117,24 @@ fun ViewScreen(vm: DiaryViewModel) {
                     )
                 }
                 EntryCard(e, Modifier.fillMaxWidth().heightIn(min = 200.dp))
+
+                val names = remember(e.media) { Media.decode(e.media) }
+                if (names.isNotEmpty()) {
+                    Text("Ảnh / Video (${names.size})", style = MaterialTheme.typography.titleSmall)
+                    names.forEach { name ->
+                        val f = Media.file(ctx, name)
+                        if (Media.isVideo(name)) {
+                            VideoPlayer(f, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                        } else {
+                            AsyncImage(
+                                model = f,
+                                contentDescription = null,
+                                contentScale = ContentScale.FillWidth,
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(72.dp)) // chừa chỗ cho nút nổi
             }
         }
