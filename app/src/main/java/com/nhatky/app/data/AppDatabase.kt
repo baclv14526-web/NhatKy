@@ -74,6 +74,9 @@ interface DiaryDao {
     @Query("SELECT * FROM entries WHERE id = :id")
     suspend fun getById(id: String): DiaryEntry?
 
+    @Query("SELECT * FROM entries WHERE id = :id")
+    fun observeById(id: String): Flow<DiaryEntry?>
+
     @Query("UPDATE entries SET pinnedAt = :time WHERE id = :id")
     suspend fun setPinnedAt(id: String, time: Long?)
 

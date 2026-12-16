@@ -195,19 +195,19 @@ fun TimelineScreen(vm: DiaryViewModel) {
             ) {
                 if (flat) {
                     items(entries, key = { it.id }) { e ->
-                        TimelineRow(e, flatFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }, labelWidth = 64.dp) { vm.openEdit(e) }
+                        TimelineRow(e, flatFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }, labelWidth = 64.dp) { vm.openView(e) }
                     }
                 } else {
                     if (pinnedList.isNotEmpty()) {
                         item(key = "h-pinned") { DayHeader("📌 Đã ghim") }
                         items(pinnedList, key = { it.id }) { e ->
-                            TimelineRow(e, flatFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }, labelWidth = 64.dp) { vm.openEdit(e) }
+                            TimelineRow(e, flatFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }, labelWidth = 64.dp) { vm.openView(e) }
                         }
                     }
                     grouped.forEach { (day, list) ->
                         item(key = "h-$day") { DayHeader(day.replaceFirstChar { it.uppercase() }) }
                         items(list, key = { it.id }) { e ->
-                            TimelineRow(e, timeFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }) { vm.openEdit(e) }
+                            TimelineRow(e, timeFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }) { vm.openView(e) }
                         }
                     }
                 }

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -108,6 +109,20 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
     }
+
+    // ---------- Chế độ xem bài viết ----------
+    private val viewingIdFlow = MutableStateFlow<String?>(null)
+    val viewingId: StateFlow<String?> = viewingIdFlow
+
+    /** Bài đang xem; tự cập nhật khi sửa / ghim (đọc thẳng từ DB theo id). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val viewing: StateFlow<DiaryEntry?> = viewingIdFlow
+        .flatMapLatest { id -> if (id == null) flowOf(null) else dao.observeById(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun openView(e: DiaryEntry) { viewingIdFlow.value = e.id }
+
+    fun closeView() { viewingIdFlow.value = null }
 
     /** Các bài trong thùng rác (mới xoá nằm trên). */
     val trash: StateFlow<List<DiaryEntry>> = dao.observeTrash()
@@ -266,6 +281,7 @@ val old = s.id?.let { dao.getById(it) }
         sessionImages.forEach { ImageStore.delete(ctx, it) } // chỉ ảnh mới chọn trong phiên này
         sessionImages.clear()
         editor = null
+        viewingIdFlow.value = null // bài đã vào thùng rác: đóng luôn màn xem
         if (s.id != null) {
             viewModelScope.launch(Dispatchers.IO) { dao.moveToTrash(s.id, System.currentTimeMillis()) }
             Toast.makeText(ctx, "Đã chuyển vào thùng rác (giữ $TRASH_RETENTION_DAYS ngày)", Toast.LENGTH_SHORT).show()
