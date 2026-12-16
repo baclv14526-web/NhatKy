@@ -12,6 +12,7 @@
 - Nút ⇅ trên thanh tiêu đề: sắp xếp Mới nhất / Cũ nhất / Ngẫu nhiên (chọn lại Ngẫu nhiên để xáo trộn). Mỗi lần đổi lọc hoặc sắp xếp, danh sách cuộn lên đầu.
 - Mỗi bài hiện số chữ và số lần đã sửa. Nút ghim (📌) trên bài hoặc trong màn soạn: bài ghim luôn nằm đầu danh sách.
 - Hashtag tâm trạng (#vui_vẻ, #buồn, #phẫn_nộ...): chạm chip khi viết/sửa hoặc tự gõ #hashtag; thanh lọc ở đầu timeline.
+- Bài dài chỉ hiện tối đa 20 chữ trên timeline (kèm "xem thêm"); chạm vào để đọc đầy đủ ở chế độ xem.
 - Timeline gom theo ngày. Chạm một bài để XEM (chỉ đọc), rồi bấm nút "Sửa bài viết" để sửa; Back ở màn sửa tự lưu và quay lại màn xem.
 - Xoá bài = chuyển vào Thùng rác (menu ⋮ ▸ Thùng rác): khôi phục được, tự xoá vĩnh viễn sau 30 ngày.
 - Menu ⋮ ▸ Xuất / Nhập .zip. Hộp thoại chọn file của Android cho phép chọn "Bộ nhớ trong" hoặc

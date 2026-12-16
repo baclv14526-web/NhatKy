@@ -66,3 +66,24 @@ private val WHITESPACE = Regex("\\s+")
 /** Số chữ (các từ cách nhau bởi khoảng trắng), không tính #hashtag. */
 fun wordCount(text: String): Int =
     text.split(WHITESPACE).count { it.isNotBlank() && !it.startsWith("#") }
+
+private val TOKEN = Regex("\\S+")
+
+/**
+ * Rút gọn nội dung còn tối đa [maxWords] chữ (không tính #hashtag) để hiện trên timeline.
+ * Nếu bài dài hơn thì cắt và thêm "…"; nếu không thì trả về nguyên văn.
+ */
+fun truncateWords(text: String, maxWords: Int = 20): String {
+    var count = 0
+    var cutEnd = 0
+    for (m in TOKEN.findAll(text)) {
+        if (m.value.startsWith("#")) continue
+        count++
+        if (count == maxWords) {
+            cutEnd = m.range.last + 1
+        } else if (count > maxWords) {
+            return text.substring(0, cutEnd).trimEnd() + "…"
+        }
+    }
+    return text
+}

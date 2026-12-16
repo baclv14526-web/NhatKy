@@ -78,6 +78,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Số chữ tối đa của phần xem trước trên timeline; muốn đọc hết thì chạm vào bài. */
+private const val PREVIEW_WORDS = 20
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimelineScreen(vm: DiaryViewModel) {
@@ -240,7 +243,10 @@ private fun TimelineRow(entry: DiaryEntry, time: String, onPin: () -> Unit, labe
             drawLine(lineColor, Offset(cx, 0f), Offset(cx, size.height), strokeWidth = 2.dp.toPx())
             drawCircle(dotColor, radius = 6.dp.toPx(), center = Offset(cx, 10.dp.toPx()))
         }
-        EntryCard(entry, Modifier.weight(1f).padding(bottom = 14.dp), onTogglePin = onPin, onClick = onClick)
+        EntryCard(
+            entry, Modifier.weight(1f).padding(bottom = 14.dp),
+            previewWords = PREVIEW_WORDS, onTogglePin = onPin, onClick = onClick
+        )
     }
 }
 
@@ -249,6 +255,8 @@ fun EntryCard(
     entry: DiaryEntry,
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
+    /** Nếu khác null: chỉ hiện tối đa ngần này chữ (timeline). null = hiện đầy đủ (màn xem). */
+    previewWords: Int? = null,
     onTogglePin: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
@@ -272,9 +280,14 @@ fun EntryCard(
             )
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.38f)))
         }
-        val footer = remember(entry.content, entry.editCount) {
+        val shown = remember(entry.content, previewWords) {
+            if (previewWords != null) truncateWords(entry.content, previewWords) else entry.content
+        }
+        val truncated = shown != entry.content
+        val footer = remember(entry.content, entry.editCount, truncated) {
             "${wordCount(entry.content)} chữ" +
-                if (entry.editCount > 0) " · đã sửa ${entry.editCount} lần" else ""
+                (if (entry.editCount > 0) " · đã sửa ${entry.editCount} lần" else "") +
+                (if (truncated) " · xem thêm" else "")
         }
         Column(
             Modifier.padding(
@@ -283,7 +296,7 @@ fun EntryCard(
             )
         ) {
             Text(
-                remember(entry.content, tagColor) { buildHashtagString(entry.content, tagColor) },
+                remember(shown, tagColor) { buildHashtagString(shown, tagColor) },
                 color = fg,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = maxLines,
