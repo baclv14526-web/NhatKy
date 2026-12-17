@@ -27,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -119,22 +121,29 @@ fun ViewScreen(vm: DiaryViewModel) {
                 EntryCard(e, Modifier.fillMaxWidth().heightIn(min = 200.dp))
 
                 val names = remember(e.media) { Media.decode(e.media) }
-                if (names.isNotEmpty()) {
-                    Text("Ảnh / Video (${names.size})", style = MaterialTheme.typography.titleSmall)
-                    names.forEach { name ->
-                        val f = Media.file(ctx, name)
-                        if (Media.isVideo(name)) {
-                            VideoPlayer(f, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                        } else {
-                            AsyncImage(
-                                model = f,
-                                contentDescription = null,
-                                contentScale = ContentScale.FillWidth,
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            )
-                        }
+                val photos = remember(names) { names.filter { !Media.isVideo(it) }.map { Media.file(ctx, it) } }
+                val videos = remember(names) { names.filter { Media.isVideo(it) }.map { Media.file(ctx, it) } }
+                var viewerIndex by remember { mutableStateOf<Int?>(null) }
+                var videoIndex by remember { mutableStateOf<Int?>(null) }
+                val mediaLoader = rememberMediaLoader()
+
+                if (photos.isNotEmpty()) {
+                    Text("Ảnh (${photos.size})", style = MaterialTheme.typography.titleSmall)
+                    PhotoGrid(photos, onOpen = { viewerIndex = it })
+                }
+                if (videos.isNotEmpty()) {
+                    Text("Video (${videos.size})", style = MaterialTheme.typography.titleSmall)
+                    videos.forEachIndexed { i, f ->
+                        VideoCard(f, mediaLoader, onClick = { videoIndex = i }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                     }
                 }
+                videoIndex?.let { idx ->
+                    VideoViewer(videos, startIndex = idx, onClose = { videoIndex = null })
+                }
+                viewerIndex?.let { idx ->
+                    PhotoViewer(photos, startIndex = idx, onClose = { viewerIndex = null })
+                }
+
                 Spacer(Modifier.height(72.dp)) // chừa chỗ cho nút nổi
             }
         }

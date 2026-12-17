@@ -14,6 +14,8 @@
 - Hashtag tâm trạng (#vui_vẻ, #buồn, #phẫn_nộ...): chạm chip khi viết/sửa hoặc tự gõ #hashtag; thanh lọc ở đầu timeline.
 - Bài dài chỉ hiện tối đa 20 chữ trên timeline (kèm "xem thêm"); chạm vào để đọc đầy đủ ở chế độ xem.
 - Giới hạn mỗi bài: 50 ảnh, 10 video, mỗi video tối đa 300 MB (tệp vượt giới hạn bị bỏ qua kèm thông báo).
+- Màn xem: nhiều ảnh hiện dạng lưới kiểu Facebook (1-5+ ảnh, ô cuối "+N"); chạm ảnh để mở trình xem toàn màn hình: vuốt hoặc bấm ‹ › để chuyển ảnh trong cùng bài, chụm 2 ngón hoặc chạm đúp để phóng to/thu nhỏ.
+- Video trong màn xem: thẻ kiểu Facebook (khung đầu + ▶ + thời lượng); chạm để mở trình phát toàn màn hình: tua, ±10 giây (chạm đúp trái/phải), video trước/sau, tốc độ 0.5x / 1x / 1.5x / 2x.
 - Đính kèm ảnh/video (nhiều tệp) khi viết/sửa bài; chỉ hiện ở màn xem chi tiết và màn sửa, không hiện trên timeline. Có trong file sao lưu .zip.
 - Timeline gom theo ngày. Chạm một bài để XEM (chỉ đọc), rồi bấm nút "Sửa bài viết" để sửa; Back ở màn sửa tự lưu và quay lại màn xem.
 - Xoá bài = chuyển vào Thùng rác (menu ⋮ ▸ Thùng rác): khôi phục được, tự xoá vĩnh viễn sau 30 ngày.
