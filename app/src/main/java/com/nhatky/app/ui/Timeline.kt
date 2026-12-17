@@ -123,6 +123,7 @@ fun TimelineScreen(vm: DiaryViewModel) {
 
     val dayFmt = remember { SimpleDateFormat("EEEE, dd/MM/yyyy", Locale("vi", "VN")) }
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val pinnedFmt = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
     val flatFmt = remember { SimpleDateFormat("dd/MM/yy\nHH:mm", Locale.getDefault()) }
     val pinnedList = remember(entries) { entries.filter { it.pinnedAt != null } }
     val grouped = remember(entries) {
@@ -198,13 +199,17 @@ fun TimelineScreen(vm: DiaryViewModel) {
             ) {
                 if (flat) {
                     items(entries, key = { it.id }) { e ->
-                        TimelineRow(e, flatFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }, labelWidth = 64.dp) { vm.openView(e) }
+                        if (e.pinnedAt != null) {
+                            PinnedRow(e, pinnedFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }) { vm.openView(e) }
+                        } else {
+                            TimelineRow(e, flatFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }, labelWidth = 64.dp) { vm.openView(e) }
+                        }
                     }
                 } else {
                     if (pinnedList.isNotEmpty()) {
                         item(key = "h-pinned") { DayHeader("📌 Đã ghim") }
                         items(pinnedList, key = { it.id }) { e ->
-                            TimelineRow(e, flatFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }, labelWidth = 64.dp) { vm.openView(e) }
+                            PinnedRow(e, pinnedFmt.format(Date(e.createdAt)), onPin = { vm.togglePin(e) }) { vm.openView(e) }
                         }
                     }
                     grouped.forEach { (day, list) ->
@@ -365,4 +370,24 @@ private fun DayHeader(text: String) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
     )
+}
+
+/**
+ * Bài đã ghim: không có đường kẻ / chấm timeline bên trái, thẻ rộng hết chiều ngang cho gọn.
+ * Ngày giờ viết hiện thành một dòng nhỏ phía trên thẻ (vì bài ghim đến từ nhiều ngày khác nhau).
+ */
+@Composable
+private fun PinnedRow(entry: DiaryEntry, label: String, onPin: () -> Unit, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
+        EntryCard(
+            entry, Modifier.fillMaxWidth(),
+            previewWords = PREVIEW_WORDS, onTogglePin = onPin, onClick = onClick
+        )
+    }
 }
