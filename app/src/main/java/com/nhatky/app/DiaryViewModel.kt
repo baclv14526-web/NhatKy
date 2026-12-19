@@ -4,12 +4,14 @@ import android.app.Application
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nhatky.app.data.AppDatabase
 import com.nhatky.app.data.BackupManager
+import com.nhatky.app.data.Crypto
 import com.nhatky.app.data.DiaryColors
 import com.nhatky.app.data.DiaryEntry
 import com.nhatky.app.data.Hashtags
@@ -47,7 +49,14 @@ data class EditorState(
     val media: List<String> = emptyList(),
     val originalMedia: List<String> = emptyList(),
     val editCount: Int = 0,
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    /** Bảo mật: khi lưu, nội dung được mã hoá bằng [password]. */
+    val locked: Boolean = false,
+    val password: String? = null,
+    /** Trạng thái lúc mở bài (nội dung đã giải mã), dùng để biết có thay đổi hay không. */
+    val originalText: String = "",
+    val originalLocked: Boolean = false,
+    val originalPassword: String? = null
 )
 
 /** Bộ lọc + sắp xếp hiện tại. [version] tăng mỗi lần người dùng đổi lọc/sắp xếp. */
@@ -88,6 +97,13 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { dao.observeCount(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
+    /**
+     * Tổng số bài viết: tính cả bài bảo mật, KHÔNG tính bài trong thùng rác,
+     * và không phụ thuộc bộ lọc hashtag.
+     */
+    val allCount: StateFlow<Int> = dao.observeCount(null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     /** Danh sách hashtag đang dùng kèm số bài (nhiều bài nhất lên đầu). */
     val tagStats: StateFlow<List<TagCount>> = dao.observeTagColumns()
         .map { rows ->
@@ -125,7 +141,57 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { id -> if (id == null) flowOf(null) else dao.observeById(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun openView(e: DiaryEntry) { viewingIdFlow.value = e.id }
+    /** Chạm bài trên timeline. Bài bảo mật chưa mở khoá thì hỏi mật khẩu trước. */
+    fun openView(e: DiaryEntry) {
+        if (!e.locked || sessionPasswords.containsKey(e.id)) {
+            viewingIdFlow.value = e.id
+        } else {
+            unlockError = false
+            unlockTarget = e
+        }
+    }
+
+    fun submitUnlock(password: String) {
+        val e = unlockTarget ?: return
+        viewModelScope.launch {
+            unlockBusy = true
+            val plain = withContext(Dispatchers.IO) { Crypto.decrypt(e.content, password) }
+            unlockBusy = false
+            if (plain == null) {
+                unlockError = true
+            } else {
+                sessionPasswords[e.id] = password
+                decrypted[e.id] = plain
+                unlockTarget = null
+                unlockError = false
+                viewingIdFlow.value = e.id
+            }
+        }
+    }
+
+    fun cancelUnlock() {
+        unlockTarget = null
+        unlockError = false
+    }
+
+    /** App ra nền: ghi lại thời điểm. Quay lại sau hơn [LOCK_TIMEOUT_MS] thì khoá lại mọi bài bảo mật. */
+    fun onAppBackground() { backgroundAt = System.currentTimeMillis() }
+
+    fun onAppForeground() {
+        val t = backgroundAt
+        backgroundAt = 0L
+        if (t != 0L && System.currentTimeMillis() - t > LOCK_TIMEOUT_MS) lockAll()
+    }
+
+    /** Xoá mật khẩu + nội dung giải mã khỏi RAM; đóng màn xem của bài bảo mật. */
+    fun lockAll() {
+        if (editor?.locked == true) closeAndAutoSave() // lưu (đã mã hoá) trước khi khoá
+        lockGeneration++
+        sessionPasswords.clear()
+        decrypted.clear()
+        unlockTarget = null
+        if (viewing.value?.locked == true) viewingIdFlow.value = null
+    }
 
     fun closeView() { viewingIdFlow.value = null }
 
@@ -160,6 +226,24 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     /** Tệp ảnh/video mới thêm trong phiên soạn hiện tại. */
     private val sessionMedia = mutableSetOf<String>()
 
+    // ---------- Bài viết bảo mật ----------
+    /** Mật khẩu đã nhập đúng trong phiên (id bài -> mật khẩu). Chỉ nằm trong RAM, xoá khi khoá lại. */
+    private val sessionPasswords = mutableMapOf<String, String>()
+
+    /** Nội dung đã giải mã để hiện ở màn xem (id bài -> nội dung). Chỉ nằm trong RAM. */
+    val decrypted = mutableStateMapOf<String, String>()
+
+    /** Bài đang chờ nhập mật khẩu (hiện hộp thoại). */
+    var unlockTarget by mutableStateOf<DiaryEntry?>(null)
+        private set
+    var unlockError by mutableStateOf(false)
+        private set
+    var unlockBusy by mutableStateOf(false)
+        private set
+
+    private var backgroundAt = 0L
+    private var lockGeneration = 0
+
     private fun toast(msg: String) { _messages.tryEmit(msg) }
 
     // ---------- Soạn bài ----------
@@ -170,13 +254,21 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openEdit(e: DiaryEntry) {
+        val plain = if (e.locked) decrypted[e.id] else e.content
+        val pw = if (e.locked) sessionPasswords[e.id] else null
+        if (plain == null || (e.locked && pw == null)) {
+            toast("Hãy mở khóa bài viết trước khi sửa")
+            return
+        }
         sessionImages.clear()
         sessionMedia.clear()
         editor = EditorState(
-            id = e.id, text = e.content, createdAt = e.createdAt,
+            id = e.id, text = plain, createdAt = e.createdAt,
             bgColor = e.bgColor, bgImage = e.bgImage, originalImage = e.bgImage,
             editCount = e.editCount, pinned = e.pinnedAt != null,
-            media = Media.decode(e.media), originalMedia = Media.decode(e.media)
+            media = Media.decode(e.media), originalMedia = Media.decode(e.media),
+            locked = e.locked, password = pw,
+            originalText = plain, originalLocked = e.locked, originalPassword = pw
         )
     }
 
@@ -234,6 +326,18 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         val cur = editor ?: return
         if (sessionMedia.remove(name)) Media.delete(ctx, listOf(name)) // tệp cũ chỉ bị xoá khi lưu
         editor = cur.copy(media = cur.media - name)
+    }
+
+    /** Bật bảo mật (hoặc đổi mật khẩu) cho bài đang soạn. */
+    fun setPassword(password: String) {
+        val cur = editor ?: return
+        editor = cur.copy(locked = true, password = password)
+    }
+
+    /** Tắt bảo mật: khi lưu, nội dung được lưu dạng thường. */
+    fun disableLock() {
+        val cur = editor ?: return
+        editor = cur.copy(locked = false, password = null)
     }
 
     fun togglePinEditing() {
@@ -305,11 +409,12 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         if (s.text.isBlank()) { closeEditor(); return }
         val existing = s.id?.let { id -> page.value.items.firstOrNull { it.id == id } }
         val unchanged = existing != null &&
-            existing.content == s.text.trim() &&
+            s.text.trim() == s.originalText.trim() &&
             existing.bgColor == s.bgColor &&
             existing.bgImage == s.bgImage &&
             (existing.pinnedAt != null) == s.pinned &&
-            existing.media == Media.encode(s.media)
+            existing.media == Media.encode(s.media) &&
+            s.locked == s.originalLocked && s.password == s.originalPassword
         if (unchanged) { closeEditor(); return }
         saveEditor()
         Toast.makeText(ctx, "Đã tự động lưu", Toast.LENGTH_SHORT).show()
@@ -327,27 +432,51 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         sessionMedia.clear()
         if (s.originalImage != null && s.originalImage != keep) ImageStore.delete(ctx, s.originalImage)
         editor = null
+        val gen = lockGeneration
         viewModelScope.launch(Dispatchers.IO) {
             val now = System.currentTimeMillis()
 val old = s.id?.let { dao.getById(it) }
             val content = s.text.trim()
-            val contentChanged = old == null || old.content != content ||
+            val pw = s.password
+            if (s.locked && pw == null) return@launch
+            val contentChanged = old == null || content != s.originalText.trim() ||
                 old.bgColor != s.bgColor || old.bgImage != keep ||
                 old.media != Media.encode(s.media)
             val pinChanged = old != null && (old.pinnedAt != null) != s.pinned
-            if (old != null && !contentChanged && !pinChanged) return@launch
+            val lockChanged = old != null && (old.locked != s.locked || s.password != s.originalPassword)
+            if (old != null && !contentChanged && !pinChanged && !lockChanged) return@launch
+            // Bài bảo mật: mã hoá lại khi nội dung / mật khẩu đổi; không đổi thì giữ nguyên bản mã cũ
+            val stored = when {
+                !s.locked -> content
+                old == null || contentChanged || lockChanged -> Crypto.encrypt(content, pw ?: "")
+                else -> old?.content ?: content
+            }
             val entry = DiaryEntry(
-                content = content,
+                content = stored,
                 createdAt = s.createdAt,
                 updatedAt = if (contentChanged || old == null) now else old.updatedAt,
                 bgColor = s.bgColor,
                 bgImage = keep,
-                tags = Hashtags.encode(Hashtags.extract(content)),
+                tags = if (s.locked) null else Hashtags.encode(Hashtags.extract(content)), // bài bảo mật không lộ hashtag
                 editCount = if (old != null && contentChanged) old.editCount + 1 else (old?.editCount ?: 0),
                 pinnedAt = if (s.pinned) (old?.pinnedAt ?: now) else null,
-                media = Media.encode(s.media)
+                media = Media.encode(s.media),
+                locked = s.locked
             )
-            dao.upsert(if (old != null) entry.copy(id = old.id) else entry)
+            val saved = if (old != null) entry.copy(id = old.id) else entry
+            dao.upsert(saved)
+            // Cập nhật bản giải mã / mật khẩu trong phiên (trừ khi app vừa bị khoá lại)
+            withContext(Dispatchers.Main) {
+                if (gen == lockGeneration) {
+                    if (s.locked) {
+                        sessionPasswords[saved.id] = pw ?: ""
+                        decrypted[saved.id] = content
+                    } else {
+                        sessionPasswords.remove(saved.id)
+                        decrypted.remove(saved.id)
+                    }
+                }
+            }
         }
     }
 
@@ -360,6 +489,7 @@ val old = s.id?.let { dao.getById(it) }
         sessionMedia.clear()
         editor = null
         viewingIdFlow.value = null // bài đã vào thùng rác: đóng luôn màn xem
+        s.id?.let { sessionPasswords.remove(it); decrypted.remove(it) }
         if (s.id != null) {
             viewModelScope.launch(Dispatchers.IO) { dao.moveToTrash(s.id, System.currentTimeMillis()) }
             Toast.makeText(ctx, "Đã chuyển vào thùng rác (giữ $TRASH_RETENTION_DAYS ngày)", Toast.LENGTH_SHORT).show()
@@ -463,6 +593,9 @@ val old = s.id?.let { dao.getById(it) }
 
     companion object {
         const val PAGE_SIZE = 10
+
+        /** Ra khỏi app quá lâu như vậy thì khoá lại các bài bảo mật đã mở. */
+        const val LOCK_TIMEOUT_MS = 60_000L
         const val TRASH_RETENTION_DAYS = 30
         const val TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24L * 60 * 60 * 1000
     }

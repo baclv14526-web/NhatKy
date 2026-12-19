@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
@@ -87,6 +88,7 @@ fun TimelineScreen(vm: DiaryViewModel) {
     val page by vm.page.collectAsStateWithLifecycle()
     val entries = page.items
     val total by vm.totalCount.collectAsStateWithLifecycle()
+    val allCount by vm.allCount.collectAsStateWithLifecycle()
     val trashCount by vm.trashCount.collectAsStateWithLifecycle()
     val hasMore = entries.size < total
     val listState = rememberLazyListState()
@@ -184,6 +186,17 @@ fun TimelineScreen(vm: DiaryViewModel) {
         if (tagStats.isNotEmpty() || filter != null) {
             TagFilterBar(tagStats, filter, vm::setFilter)
         }
+        if (allCount > 0) {
+            Text(
+                buildString {
+                    append("Tổng cộng ").append(allCount).append(" bài viết")
+                    if (filter != null) append(" · ").append(total).append(" bài với #").append(filter)
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
         if (entries.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
@@ -265,6 +278,11 @@ fun EntryCard(
     onTogglePin: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
+    // Bài bảo mật: không hiện nội dung / hashtag / số chữ, chỉ hiện ổ khóa
+    if (entry.locked) {
+        LockedCard(entry, modifier, onTogglePin, onClick)
+        return
+    }
     val ctx = LocalContext.current
     val image = entry.bgImage
     val bg = Color(entry.bgColor)
@@ -389,5 +407,53 @@ private fun PinnedRow(entry: DiaryEntry, label: String, onPin: () -> Unit, onCli
             entry, Modifier.fillMaxWidth(),
             previewWords = PREVIEW_WORDS, onTogglePin = onPin, onClick = onClick
         )
+    }
+}
+
+@Composable
+private fun LockedCard(
+    entry: DiaryEntry,
+    modifier: Modifier,
+    onTogglePin: (() -> Unit)?,
+    onClick: (() -> Unit)?
+) {
+    val fg = MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Row(
+            Modifier.padding(
+                start = 16.dp, top = 16.dp, bottom = 16.dp,
+                end = if (onTogglePin != null) 44.dp else 16.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Lock, null, tint = fg)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("Bài viết bảo mật", style = MaterialTheme.typography.titleSmall, color = fg)
+                Text(
+                    "Chạm và nhập mật khẩu để đọc",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = fg.copy(alpha = 0.8f)
+                )
+            }
+        }
+        if (onTogglePin != null) {
+            val pinned = entry.pinnedAt != null
+            IconButton(
+                onClick = onTogglePin,
+                modifier = Modifier.align(Alignment.TopEnd).size(40.dp)
+            ) {
+                Icon(
+                    Icons.Default.PushPin,
+                    contentDescription = if (pinned) "Bỏ ghim" else "Ghim",
+                    tint = if (pinned) fg else fg.copy(alpha = 0.4f)
+                )
+            }
+        }
     }
 }

@@ -17,7 +17,9 @@
 - Giới hạn mỗi bài: 50 ảnh, 10 video, mỗi video tối đa 300 MB (tệp vượt giới hạn bị bỏ qua kèm thông báo).
 - Màn xem: nhiều ảnh hiện dạng lưới kiểu Facebook (1-5+ ảnh, ô cuối "+N"); chạm ảnh để mở trình xem toàn màn hình: vuốt hoặc bấm ‹ › để chuyển ảnh trong cùng bài, chụm 2 ngón hoặc chạm đúp để phóng to/thu nhỏ.
 - Video trong màn xem: thẻ kiểu Facebook (khung đầu + ▶ + thời lượng); chạm để mở trình phát toàn màn hình: tua, ±10 giây (chạm đúp trái/phải), video trước/sau, tốc độ 0.5x / 1x / 1.5x / 2x.
+- Bài viết bảo mật: bật công tắc "Bảo mật bằng mật khẩu" khi sửa bài. Nội dung được mã hoá AES-256-GCM (khoá sinh từ mật khẩu bằng PBKDF2); timeline vẫn hiện bài nhưng chỉ có ổ khóa, chạm vào và nhập mật khẩu mới đọc được. Mỗi bài có mật khẩu riêng, quên mật khẩu thì không đọc lại được. Bài đã mở tự khoá lại khi rời app quá 60 giây.
 - Đính kèm ảnh/video (nhiều tệp) khi viết/sửa bài; chỉ hiện ở màn xem chi tiết và màn sửa, không hiện trên timeline. Có trong file sao lưu .zip.
+- Đầu timeline có dòng "Tổng cộng N bài viết" (tính cả bài bảo mật, không tính bài trong thùng rác; khi đang lọc hashtag có thêm số bài khớp).
 - Timeline gom theo ngày. Chạm một bài để XEM (chỉ đọc), rồi bấm nút "Sửa bài viết" để sửa; Back ở màn sửa tự lưu và quay lại màn xem.
 - Xoá bài = chuyển vào Thùng rác (menu ⋮ ▸ Thùng rác): khôi phục được, tự xoá vĩnh viễn sau 30 ngày.
 - Menu ⋮ ▸ Xuất / Nhập .zip. Hộp thoại chọn file của Android cho phép chọn "Bộ nhớ trong" hoặc

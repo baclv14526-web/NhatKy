@@ -54,6 +54,9 @@ fun ViewScreen(vm: DiaryViewModel) {
     val fmt = remember { SimpleDateFormat("EEEE, dd/MM/yyyy HH:mm", Locale("vi", "VN")) }
     val updatedFmt = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("vi", "VN")) }
     val e = entry
+    // Bài bảo mật: chỉ hiện nội dung đã giải mã (nằm trong RAM sau khi nhập đúng mật khẩu)
+    val plain = e?.let { if (it.locked) vm.decrypted[it.id] else it.content }
+    val shown = if (e != null && plain != null) e.copy(content = plain, locked = false) else null
 
     Scaffold(
         topBar = {
@@ -92,6 +95,13 @@ fun ViewScreen(vm: DiaryViewModel) {
             Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
+        } else if (shown == null) {
+            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "Bài viết đang bị khóa.\nQuay lại và nhập mật khẩu để đọc.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         } else {
             Column(
                 Modifier
@@ -118,7 +128,7 @@ fun ViewScreen(vm: DiaryViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                EntryCard(e, Modifier.fillMaxWidth().heightIn(min = 200.dp))
+                EntryCard(shown, Modifier.fillMaxWidth().heightIn(min = 200.dp))
 
                 val names = remember(e.media) { Media.decode(e.media) }
                 val photos = remember(names) { names.filter { !Media.isVideo(it) }.map { Media.file(ctx, it) } }

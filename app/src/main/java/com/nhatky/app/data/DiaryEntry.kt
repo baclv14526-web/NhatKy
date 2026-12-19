@@ -24,5 +24,7 @@ data class DiaryEntry(
     /** Thời điểm ghim (null = không ghim). Bài ghim luôn nằm đầu danh sách. */
     val pinnedAt: Long? = null,
     /** Ảnh/video đính kèm: tên tệp cách nhau bằng dấu phẩy (xem [Media]). */
-    val media: String? = null
+    val media: String? = null,
+    /** Bài bảo mật: [content] là bản mã hoá (xem [Crypto]); timeline không hiện nội dung. */
+    @ColumnInfo(defaultValue = "0") val locked: Boolean = false
 )

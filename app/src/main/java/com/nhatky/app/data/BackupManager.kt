@@ -45,6 +45,7 @@ object BackupManager {
                     .put("editCount", e.editCount)
                     .put("pinnedAt", e.pinnedAt ?: 0L)
                     .put("media", e.media ?: "")
+                    .put("locked", e.locked)
             )
         }
         val root = JSONObject()
@@ -124,7 +125,9 @@ object BackupManager {
                 bgColor = o.optInt("bgColor", DiaryColors.default),
                 bgImage = img,
                 deletedAt = o.optLong("deletedAt", 0L).takeIf { it > 0 },
-                tags = Hashtags.encode(Hashtags.extract(o.getString("content"))),
+                locked = o.optBoolean("locked", false),
+                tags = if (o.optBoolean("locked", false)) null
+                else Hashtags.encode(Hashtags.extract(o.getString("content"))),
                 editCount = o.optInt("editCount", 0),
                 pinnedAt = o.optLong("pinnedAt", 0L).takeIf { it > 0 },
                 media = Media.encode(

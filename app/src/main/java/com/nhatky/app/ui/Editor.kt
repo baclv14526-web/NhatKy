@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.AlertDialog
@@ -41,6 +42,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -80,6 +82,7 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
     var confirmDelete by remember { mutableStateOf(false) }
+    var showSetPw by remember { mutableStateOf(false) }
     val startVoice = rememberVoiceInput { vm.appendText(it) }
     val pickImage = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -186,6 +189,26 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
                 if (image != null) TextButton(onClick = vm::removeImage) { Text("Bỏ ảnh") }
             }
 
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Bảo mật bằng mật khẩu", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Nội dung được mã hoá; timeline chỉ hiện ổ khóa. Quên mật khẩu sẽ không đọc lại được.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = s.locked,
+                    onCheckedChange = { on -> if (on) showSetPw = true else vm.disableLock() }
+                )
+            }
+            if (s.locked) {
+                TextButton(onClick = { showSetPw = true }) { Text("Đổi mật khẩu") }
+            }
+
             Text("Ảnh / Video đính kèm", style = MaterialTheme.typography.titleSmall)
             val photoCount = s.media.count { !Media.isVideo(it) }
             val videoCount = s.media.count { Media.isVideo(it) }
@@ -264,6 +287,13 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
                 }
             }
         }
+    }
+
+    if (showSetPw) {
+        SetPasswordDialog(
+            onConfirm = { vm.setPassword(it); showSetPw = false },
+            onCancel = { showSetPw = false }
+        )
     }
 
     if (confirmDelete) {
