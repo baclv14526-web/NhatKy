@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nhatky.app.data.AppDatabase
 import com.nhatky.app.data.BackupManager
+import com.nhatky.app.data.BiometricAuth
 import com.nhatky.app.data.Crypto
 import com.nhatky.app.data.DiaryColors
 import com.nhatky.app.data.DiaryEntry
@@ -141,32 +142,73 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { id -> if (id == null) flowOf(null) else dao.observeById(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Chạm bài trên timeline. Bài bảo mật chưa mở khoá thì hỏi mật khẩu trước. */
+    /** Chạm bài trên timeline. Bài bảo mật chưa mở khoá thì quét vân tay (nếu đã bật) hoặc hỏi mật khẩu. */
     fun openView(e: DiaryEntry) {
-        if (!e.locked || sessionPasswords.containsKey(e.id)) {
-            viewingIdFlow.value = e.id
-        } else {
-            unlockError = false
-            unlockTarget = e
+        when {
+            !e.locked || sessionPasswords.containsKey(e.id) -> viewingIdFlow.value = e.id
+            BiometricAuth.isAvailable(ctx) && BiometricAuth.isEnabledFor(ctx, e.id) -> biometricTarget = e
+            else -> {
+                unlockError = false
+                unlockTarget = e
+            }
         }
     }
 
-    fun submitUnlock(password: String) {
+    /** Nhập mật khẩu ở hộp thoại. [enrollBiometric]: sau khi mở được thì bật vân tay cho bài này. */
+    fun submitUnlock(password: String, enrollBiometric: Boolean = false) {
         val e = unlockTarget ?: return
+        unlockWith(e, password, enrollBiometric, fromBiometric = false)
+    }
+
+    private fun unlockWith(e: DiaryEntry, password: String, enroll: Boolean, fromBiometric: Boolean) {
         viewModelScope.launch {
             unlockBusy = true
             val plain = withContext(Dispatchers.IO) { Crypto.decrypt(e.content, password) }
             unlockBusy = false
             if (plain == null) {
-                unlockError = true
+                if (fromBiometric) {
+                    // Mật khẩu cất cho vân tay đã cũ (bài bị đổi mật khẩu): bỏ đi và hỏi lại
+                    BiometricAuth.remove(ctx, e.id)
+                    Toast.makeText(ctx, "Vân tay không còn hợp lệ cho bài này, hãy nhập mật khẩu", Toast.LENGTH_LONG).show()
+                    unlockError = false
+                    unlockTarget = e
+                } else {
+                    unlockError = true
+                }
             } else {
                 sessionPasswords[e.id] = password
                 decrypted[e.id] = plain
                 unlockTarget = null
                 unlockError = false
+                biometricTarget = null
                 viewingIdFlow.value = e.id
+                if (enroll) enrollRequest = e.id to password
             }
         }
+    }
+
+    /** Quét vân tay thành công: [password] là mật khẩu cất trong Keystore. */
+    fun biometricUnlocked(password: String) {
+        val e = biometricTarget ?: return
+        biometricTarget = null
+        unlockWith(e, password, enroll = false, fromBiometric = true)
+    }
+
+    /** Huỷ quét vân tay / lỗi: chuyển sang hỏi mật khẩu. */
+    fun biometricFallback() {
+        val e = biometricTarget ?: return
+        biometricTarget = null
+        unlockError = false
+        unlockTarget = e
+    }
+
+    fun enrollFinished(ok: Boolean) {
+        enrollRequest = null
+        Toast.makeText(
+            ctx,
+            if (ok) "Đã bật mở khóa bằng vân tay cho bài này" else "Chưa bật được vân tay",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     fun cancelUnlock() {
@@ -239,6 +281,14 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     var unlockError by mutableStateOf(false)
         private set
     var unlockBusy by mutableStateOf(false)
+        private set
+
+    /** Bài đang chờ quét vân tay (DiaryApp sẽ hiện BiometricPrompt). */
+    var biometricTarget by mutableStateOf<DiaryEntry?>(null)
+        private set
+
+    /** (id bài, mật khẩu) đang chờ quét vân tay để bật tính năng. */
+    var enrollRequest by mutableStateOf<Pair<String, String>?>(null)
         private set
 
     private var backgroundAt = 0L
@@ -465,6 +515,7 @@ val old = s.id?.let { dao.getById(it) }
             )
             val saved = if (old != null) entry.copy(id = old.id) else entry
             dao.upsert(saved)
+            if (lockChanged) BiometricAuth.remove(ctx, saved.id) // mật khẩu đã đổi hoặc tắt bảo mật
             // Cập nhật bản giải mã / mật khẩu trong phiên (trừ khi app vừa bị khoá lại)
             withContext(Dispatchers.Main) {
                 if (gen == lockGeneration) {
@@ -522,6 +573,7 @@ val old = s.id?.let { dao.getById(it) }
         viewModelScope.launch(Dispatchers.IO) {
             ImageStore.delete(ctx, e.bgImage)
             Media.delete(ctx, Media.decode(e.media))
+            BiometricAuth.remove(ctx, e.id)
             dao.deleteById(e.id)
         }
         toast("Đã xoá vĩnh viễn")
@@ -543,6 +595,7 @@ val old = s.id?.let { dao.getById(it) }
         list.forEach {
             ImageStore.delete(ctx, it.bgImage)
             Media.delete(ctx, Media.decode(it.media))
+            BiometricAuth.remove(ctx, it.id)
         }
         list.map { it.id }.chunked(500).forEach { dao.deleteByIds(it) }
     }
