@@ -128,7 +128,7 @@ fun ViewScreen(vm: DiaryViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                EntryCard(shown, Modifier.fillMaxWidth().heightIn(min = 200.dp))
+                EntryCard(shown, Modifier.fillMaxWidth().heightIn(min = 200.dp), showMediaBadges = false)
 
                 val names = remember(e.media) { Media.decode(e.media) }
                 val photos = remember(names) { names.filter { !Media.isVideo(it) }.map { Media.file(ctx, it) } }

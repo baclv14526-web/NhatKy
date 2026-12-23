@@ -29,12 +29,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +77,7 @@ import com.nhatky.app.data.BackupManager
 import com.nhatky.app.data.DiaryColors
 import com.nhatky.app.data.DiaryEntry
 import com.nhatky.app.data.ImageStore
+import com.nhatky.app.data.Media
 import com.nhatky.app.data.SortMode
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -275,6 +279,8 @@ fun EntryCard(
     maxLines: Int = Int.MAX_VALUE,
     /** Nếu khác null: chỉ hiện tối đa ngần này chữ (timeline). null = hiện đầy đủ (màn xem). */
     previewWords: Int? = null,
+    /** Hiện biểu tượng ảnh/video + số lượng ở cuối thẻ (timeline). Màn xem đã có thư viện ảnh nên tắt. */
+    showMediaBadges: Boolean = true,
     onTogglePin: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
@@ -307,6 +313,9 @@ fun EntryCard(
             if (previewWords != null) truncateWords(entry.content, previewWords) else entry.content
         }
         val truncated = shown != entry.content
+        val mediaNames = remember(entry.media) { Media.decode(entry.media) }
+        val videoCount = mediaNames.count { Media.isVideo(it) }
+        val photoCount = mediaNames.size - videoCount
         val footer = remember(entry.content, entry.editCount, truncated) {
             "${wordCount(entry.content)} chữ" +
                 (if (entry.editCount > 0) " · đã sửa ${entry.editCount} lần" else "") +
@@ -327,11 +336,24 @@ fun EntryCard(
                 modifier = Modifier.heightIn(min = 24.dp)
             )
             Spacer(Modifier.height(8.dp))
-            Text(
-                footer,
-                style = MaterialTheme.typography.labelSmall,
-                color = fg.copy(alpha = 0.7f)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    footer,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = fg.copy(alpha = 0.7f),
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (showMediaBadges && (photoCount > 0 || videoCount > 0)) {
+                    Spacer(Modifier.width(10.dp))
+                    if (photoCount > 0) {
+                        MediaBadge(Icons.Default.Image, "Có ảnh", photoCount, fg.copy(alpha = 0.85f))
+                    }
+                    if (photoCount > 0 && videoCount > 0) Spacer(Modifier.width(8.dp))
+                    if (videoCount > 0) {
+                        MediaBadge(Icons.Default.Videocam, "Có video", videoCount, fg.copy(alpha = 0.85f))
+                    }
+                }
+            }
         }
         if (onTogglePin != null) {
             val pinned = entry.pinnedAt != null
@@ -455,5 +477,15 @@ private fun LockedCard(
                 )
             }
         }
+    }
+}
+
+/** Biểu tượng nhỏ + số lượng, ví dụ 🖼 3 hoặc 🎥 1, báo bài này có ảnh / video đính kèm. */
+@Composable
+private fun MediaBadge(icon: ImageVector, description: String, count: Int, tint: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(3.dp))
+        Text("$count", style = MaterialTheme.typography.labelSmall, color = tint)
     }
 }
