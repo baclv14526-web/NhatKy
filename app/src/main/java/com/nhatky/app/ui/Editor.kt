@@ -8,6 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,7 +76,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Số tâm trạng hiện sẵn khi để thu gọn. */
+private const val COLLAPSED_MOODS = 12
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
     val ctx = LocalContext.current
@@ -247,17 +252,25 @@ fun EditorScreen(vm: DiaryViewModel, s: EditorState) {
             )
 
             Text("Tâm trạng", style = MaterialTheme.typography.titleSmall)
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            var moodsExpanded by remember { mutableStateOf(false) }
+            // Thu gọn: 12 mục đầu + các mục đang được chọn (để luôn thấy mình đã chọn gì)
+            val visibleMoods = if (moodsExpanded) Hashtags.moods else
+                Hashtags.moods.take(COLLAPSED_MOODS) +
+                    Hashtags.moods.drop(COLLAPSED_MOODS).filter { it.tag in usedTags }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Hashtags.moods.forEach { m ->
+                visibleMoods.forEach { m ->
                     FilterChip(
                         selected = m.tag in usedTags,
                         onClick = { vm.toggleTag(m.tag) },
                         label = { Text(m.emoji + " " + m.label) }
                     )
                 }
+            }
+            TextButton(onClick = { moodsExpanded = !moodsExpanded }) {
+                Text(if (moodsExpanded) "Thu gọn" else "Xem tất cả ${Hashtags.moods.size} tâm trạng")
             }
             Text(
                 "Chạm để thêm #hashtag, hoặc tự gõ #hashtag bất kỳ vào nội dung.",

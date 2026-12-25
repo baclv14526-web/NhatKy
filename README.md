@@ -12,7 +12,7 @@
 - Nút ⇅ trên thanh tiêu đề: sắp xếp Mới nhất / Cũ nhất / Ngẫu nhiên (chọn lại Ngẫu nhiên để xáo trộn). Mỗi lần đổi lọc hoặc sắp xếp, danh sách cuộn lên đầu.
 - Bài đã ghim nằm trong mục "📌 Đã ghim" ở đầu danh sách, hiển thị thẻ rộng hết chiều ngang, không có đường kẻ timeline bên trái.
 - Mỗi bài hiện số chữ và số lần đã sửa. Nút ghim (📌) trên bài hoặc trong màn soạn: bài ghim luôn nằm đầu danh sách.
-- Hashtag tâm trạng (#vui_vẻ, #buồn, #phẫn_nộ...): chạm chip khi viết/sửa hoặc tự gõ #hashtag; thanh lọc ở đầu timeline.
+- Hashtag tâm trạng đầy đủ kiểu Facebook (~50 mục: tuyệt vời, có động lực, kiệt sức, phấn khích, biết ơn, hoài niệm...; 12 mục đầu hiện sẵn, nút "Xem tất cả" để mở hết) (#vui_vẻ, #buồn, #phẫn_nộ...): chạm chip khi viết/sửa hoặc tự gõ #hashtag; thanh lọc ở đầu timeline.
 - Bài dài chỉ hiện tối đa 20 chữ trên timeline (kèm "xem thêm"); chạm vào để đọc đầy đủ ở chế độ xem.
 - Giới hạn mỗi bài: 50 ảnh, 10 video, mỗi video tối đa 300 MB (tệp vượt giới hạn bị bỏ qua kèm thông báo).
 - Màn xem: nhiều ảnh hiện dạng lưới kiểu Facebook (1-5+ ảnh, ô cuối "+N"); chạm ảnh để mở trình xem toàn màn hình: vuốt hoặc bấm ‹ › để chuyển ảnh trong cùng bài, chụm 2 ngón hoặc chạm đúp để phóng to/thu nhỏ.
