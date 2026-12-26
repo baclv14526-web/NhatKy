@@ -22,6 +22,7 @@
 - Đính kèm ảnh/video (nhiều tệp) khi viết/sửa bài; chỉ hiện ở màn xem chi tiết và màn sửa, không hiện trên timeline. Có trong file sao lưu .zip.
 - Đầu timeline có dòng "Tổng cộng N bài viết" (tính cả bài bảo mật, không tính bài trong thùng rác; khi đang lọc hashtag có thêm số bài khớp).
 - Thẻ bài trên timeline có biểu tượng 🖼 (số ảnh) và 🎥 (số video) ở cuối thẻ nếu bài có đính kèm; ảnh/video thật chỉ hiện ở màn xem và màn sửa. Bài bảo mật không hiện biểu tượng này.
+- Kéo xuống gần cuối danh sách: hiện vòng quay "đang tải", tải xong mới hiện thêm 10 bài tiếp theo.
 - Timeline gom theo ngày. Chạm một bài để XEM (chỉ đọc), rồi bấm nút "Sửa bài viết" để sửa; Back ở màn sửa tự lưu và quay lại màn xem.
 - Xoá bài = chuyển vào Thùng rác (menu ⋮ ▸ Thùng rác): khôi phục được, tự xoá vĩnh viễn sau 30 ngày.
 - Menu ⋮ ▸ Xuất / Nhập .zip. Hộp thoại chọn file của Android cho phép chọn "Bộ nhớ trong" hoặc

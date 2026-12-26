@@ -22,6 +22,7 @@ import com.nhatky.app.data.SortMode
 import com.nhatky.app.data.TagCount
 import com.nhatky.app.data.ImageStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,12 +32,14 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 
 data class EditorState(
@@ -244,11 +247,28 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     val trashCount: StateFlow<Int> = dao.observeTrashCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    /** Tải thêm 1 trang. Chỉ tăng khi trang trước đã tải xong và DB vẫn còn bài. */
+    /** Đang tải thêm một trang (UI hiện vòng quay ở cuối danh sách). */
+    var loadingMore by mutableStateOf(false)
+        private set
+
+    /**
+     * Tải thêm 1 trang. Chỉ chạy khi trang trước đã tải xong và DB vẫn còn bài.
+     * Quy trình: bật vòng quay -> chờ một chút để người dùng kịp thấy -> đọc thêm từ DB
+     * -> chờ dữ liệu mới về -> tắt vòng quay (lúc này bài mới mới hiện ra).
+     */
     fun loadMore() {
+        if (loadingMore) return
         val loaded = page.value.items.size
         if (loaded >= limit.value && loaded < totalCount.value) {
-            limit.update { it + PAGE_SIZE }
+            loadingMore = true
+            viewModelScope.launch {
+                delay(LOAD_MORE_SPINNER_MS)
+                limit.update { it + PAGE_SIZE }
+                withTimeoutOrNull(5_000) {
+                    page.first { it.items.size >= limit.value || it.items.size >= totalCount.value }
+                }
+                loadingMore = false
+            }
         }
     }
 
@@ -646,6 +666,9 @@ val old = s.id?.let { dao.getById(it) }
 
     companion object {
         const val PAGE_SIZE = 10
+
+        /** Thời gian tối thiểu hiện vòng quay khi tải thêm (ms), để người dùng nhận ra app đang tải. */
+        const val LOAD_MORE_SPINNER_MS = 450L
 
         /** Ra khỏi app quá lâu như vậy thì khoá lại các bài bảo mật đã mở. */
         const val LOCK_TIMEOUT_MS = 60_000L

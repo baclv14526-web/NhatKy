@@ -111,7 +111,7 @@ fun TimelineScreen(vm: DiaryViewModel) {
             info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
         }
     }
-    LaunchedEffect(nearEnd, entries.size) { if (nearEnd) vm.loadMore() }
+    LaunchedEffect(nearEnd, entries.size, vm.loadingMore) { if (nearEnd) vm.loadMore() }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
@@ -236,7 +236,7 @@ fun TimelineScreen(vm: DiaryViewModel) {
                         }
                     }
                 }
-                if (hasMore) {
+                if (vm.loadingMore) { // chỉ hiện vòng quay khi đang tải thêm
                     item(key = "load-more") {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
